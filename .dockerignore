@@ -1,0 +1,29 @@
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+env/
+venv/
+.venv/
+env.bak/
+venv.bak/
+
+# Environment variables
+.env
+.env.local
+
+# Databases (optional: exclude if you don't want local state copied to the cloud image)
+# crowdsafe.db
+# *.sqlite3
+
+# Git
+.git/
+.gitignore
+
+# IDEs
+.vscode/
+.idea/
+
+# Large model files (if you prefer downloading them on container build or runtime, 
+# but for Yolov8n (6.5MB), copying it is usually fine. We'll leave it out of dockerignore).

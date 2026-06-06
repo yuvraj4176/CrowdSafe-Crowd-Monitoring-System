@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% block title %}CrowdSafe — Timelapse Replay{% endblock %}
+
+{% block content %}
+<div style="max-width:900px;margin:0 auto;">
+    <div class="card" style="margin-bottom:20px;">
+        <div class="card-header">
+            <span class="card-title">⏪ Timelapse Replay</span>
+            <span class="mono" style="font-size:0.8rem;color:var(--text-muted);">{{ frame_count }} frames captured</span>
+        </div>
+
+        {% if frame_count > 0 %}
+        <div class="video-container" style="margin-bottom:16px;">
+            <img id="timelapse-img" src="" alt="Timelapse" style="width:100%;background:#000;min-height:300px;">
+        </div>
+
+        <div style="display:flex;align-items:center;gap:12px;margin-bottom:16px;">
+            <button class="btn" id="btn-play" onclick="togglePlay()">▶ Play</button>
+            <input type="range" id="scrubber" min="0" max="{{ frame_count - 1 }}" value="0"
+                   style="flex:1;accent-color:var(--accent);" oninput="seekFrame(this.value)">
+            <span class="mono" id="frame-counter" style="font-size:0.8rem;min-width:60px;">0/{{ frame_count }}</span>
+        </div>
+
+        <div style="display:flex;gap:8px;align-items:center;">
+            <span style="font-size:0.8rem;color:var(--text-muted);">Speed:</span>
+            <button class="btn btn-sm" onclick="setSpeed(1)">1x</button>
+            <button class="btn btn-sm" onclick="setSpeed(2)">2x</button>
+            <button class="btn btn-sm" onclick="setSpeed(5)">5x</button>
+            <button class="btn btn-sm" onclick="setSpeed(10)">10x</button>
+        </div>
+        {% else %}
+        <div class="empty-state">
+            <div class="empty-state-icon">⏪</div>
+            <p>No timelapse frames captured yet.</p>
+            <p style="font-size:0.8rem;color:var(--text-muted);margin-top:8px;">Frames are automatically captured during live monitoring.</p>
+        </div>
+        {% endif %}
+    </div>
+
+    {% if moments %}
+    <div class="card">
+        <div class="card-header"><span class="card-title">📍 Key Moments</span></div>
+        <table class="data-table">
+            <thead><tr><th>Type</th><th>People</th><th>Frame</th><th>Action</th></tr></thead>
+            <tbody>
+                {% for m in moments %}
+                <tr>
+                    <td><span class="alert-level-badge badge-{{ 'critical' if m.type in ('EMERGENCY','CRITICAL') else 'warning' }}" style="font-size:0.6rem;">{{ m.type }}</span></td>
+                    <td class="mono">{{ m.person_count }}</td>
+                    <td class="mono">#{{ m.index }}</td>
+                    <td><button class="btn btn-sm" onclick="seekFrame({{ m.index }})">Jump</button></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    let playing = false;
+    let currentFrame = 0;
+    let totalFrames = {{ frame_count }};
+    let playSpeed = 2;
+    let playTimer = null;
+    let metadata = [];
+
+    // Load metadata
+    fetch('/api/timelapse/info').then(r => r.json()).then(d => {
+        metadata = d.metadata || [];
+    });
+
+    function loadFrame(idx) {
+        if (idx < 0 || idx >= totalFrames) return;
+        currentFrame = idx;
+        document.getElementById('timelapse-img').src = `/timelapse_feed?start=${idx}&end=${idx+1}&t=${Date.now()}`;
+        document.getElementById('scrubber').value = idx;
+        document.getElementById('frame-counter').textContent = `${idx}/${totalFrames}`;
+    }
+
+    function togglePlay() {
+        if (playing) {
+            playing = false;
+            clearInterval(playTimer);
+            document.getElementById('btn-play').textContent = '▶ Play';
+        } else {
+            playing = true;
+            document.getElementById('btn-play').textContent = '⏸ Pause';
+            playTimer = setInterval(() => {
+                if (currentFrame >= totalFrames - 1) {
+                    togglePlay();
+                    return;
+                }
+                loadFrame(currentFrame + 1);
+            }, 1000 / playSpeed);
+        }
+    }
+
+    function seekFrame(idx) { loadFrame(parseInt(idx)); }
+    function setSpeed(s) {
+        playSpeed = s;
+        if (playing) { clearInterval(playTimer); togglePlay(); togglePlay(); }
+    }
+
+    if (totalFrames > 0) loadFrame(0);
+</script>
+{% endblock %}

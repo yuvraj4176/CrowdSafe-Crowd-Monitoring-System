@@ -1,0 +1,368 @@
+{% extends "base.html" %}
+{% block title %}CrowdSafe — Command Center{% endblock %}
+
+{% block content %}
+<div class="cc-layout">
+    <!-- ═══ TOP BAR: Threat Gauge + Key Stats ═══ -->
+    <div class="cc-top-bar">
+        <div class="threat-gauge-container">
+            <div class="threat-gauge" id="threat-gauge">
+                <div class="threat-ring">
+                    <svg viewBox="0 0 120 120" class="threat-svg">
+                        <circle cx="60" cy="60" r="52" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="8"/>
+                        <circle cx="60" cy="60" r="52" fill="none" stroke-width="8" stroke-linecap="round"
+                                id="threat-arc" class="threat-arc"
+                                stroke-dasharray="327" stroke-dashoffset="327"
+                                transform="rotate(-90 60 60)"/>
+                    </svg>
+                    <div class="threat-score-display">
+                        <span class="threat-score-num" id="threat-score">0</span>
+                        <span class="threat-score-label" id="threat-label">NORMAL</span>
+                    </div>
+                </div>
+            </div>
+            <div class="threat-meta">
+                <span class="threat-title">THREAT LEVEL</span>
+                <span class="threat-level-badge" id="threat-level-badge">LEVEL 1</span>
+            </div>
+        </div>
+
+        <div class="cc-kpi-row">
+            <div class="cc-kpi">
+                <span class="cc-kpi-value" id="kpi-occupancy">0</span>
+                <span class="cc-kpi-label">Total People</span>
+            </div>
+            <div class="cc-kpi">
+                <span class="cc-kpi-value" id="kpi-zones">{{ zone_count }}</span>
+                <span class="cc-kpi-label">Active Zones</span>
+            </div>
+            <div class="cc-kpi">
+                <span class="cc-kpi-value" id="kpi-alerts">0</span>
+                <span class="cc-kpi-label">Active Alerts</span>
+            </div>
+            <div class="cc-kpi">
+                <span class="cc-kpi-value" id="kpi-sos">0</span>
+                <span class="cc-kpi-label">SOS Reports</span>
+            </div>
+            <div class="cc-kpi">
+                <span class="cc-kpi-value" id="kpi-staff">{{ staff_count }}</span>
+                <span class="cc-kpi-label">Staff on Duty</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- ═══ MAIN GRID ═══ -->
+    <div class="cc-grid">
+        <!-- LEFT: Video + Zone Status -->
+        <div class="cc-col-left">
+            <div class="card cc-video-card">
+                <div class="card-header">
+                    <span class="card-title">📹 Live Surveillance Feed</span>
+                    <div style="display:flex;gap:6px;">
+                        <span class="video-badge badge-live">● LIVE</span>
+                    </div>
+                </div>
+                <div class="video-container">
+                    <img src="/video_feed" alt="Live Feed" id="cc-video">
+                </div>
+            </div>
+
+            <!-- Zone Status Row -->
+            <div class="cc-zone-strip" id="cc-zones">
+                {% for zone in zones %}
+                <div class="cc-zone-chip {{ zone.alert_level|lower }}" id="cc-zone-{{ zone.id }}">
+                    <div class="cc-zone-chip-header">
+                        <span class="cc-zone-name">{{ zone.name }}</span>
+                        <span class="cc-zone-level-dot {{ zone.alert_level|lower }}"></span>
+                    </div>
+                    <div class="cc-zone-occ">
+                        <span class="cc-zone-count">{{ zone.occupancy }}</span>
+                        <span class="cc-zone-cap">/ {{ zone.capacity }}</span>
+                    </div>
+                    <div class="progress-bar" style="height:4px;">
+                        <div class="progress-fill {% if zone.density_pct >= 95 %}danger{% elif zone.density_pct >= 80 %}warning{% else %}safe{% endif %}"
+                             style="width:{{ zone.density_pct }}%"></div>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+
+        <!-- RIGHT: Live Intel Feed -->
+        <div class="cc-col-right">
+            <!-- Signal Breakdown -->
+            <div class="card cc-signals-card">
+                <div class="card-header">
+                    <span class="card-title">📡 Signal Breakdown</span>
+                </div>
+                <div class="cc-signals" id="cc-signals">
+                    <div class="cc-signal-row">
+                        <span class="cc-signal-name">Occupancy Pressure</span>
+                        <div class="cc-signal-bar"><div class="cc-signal-fill" id="sig-occupancy" style="width:0%"></div></div>
+                        <span class="cc-signal-val" id="sig-occupancy-val">0</span>
+                    </div>
+                    <div class="cc-signal-row">
+                        <span class="cc-signal-name">Alert Level</span>
+                        <div class="cc-signal-bar"><div class="cc-signal-fill" id="sig-alerts" style="width:0%"></div></div>
+                        <span class="cc-signal-val" id="sig-alerts-val">0</span>
+                    </div>
+                    <div class="cc-signal-row">
+                        <span class="cc-signal-name">Anomaly Detection</span>
+                        <div class="cc-signal-bar"><div class="cc-signal-fill" id="sig-anomalies" style="width:0%"></div></div>
+                        <span class="cc-signal-val" id="sig-anomalies-val">0</span>
+                    </div>
+                    <div class="cc-signal-row">
+                        <span class="cc-signal-name">Surge Activity</span>
+                        <div class="cc-signal-bar"><div class="cc-signal-fill" id="sig-surge" style="width:0%"></div></div>
+                        <span class="cc-signal-val" id="sig-surge-val">0</span>
+                    </div>
+                    <div class="cc-signal-row">
+                        <span class="cc-signal-name">Unattended Objects</span>
+                        <div class="cc-signal-bar"><div class="cc-signal-fill" id="sig-abandoned" style="width:0%"></div></div>
+                        <span class="cc-signal-val" id="sig-abandoned-val">0</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- SOS Reports -->
+            <div class="card cc-sos-card">
+                <div class="card-header">
+                    <span class="card-title">🆘 Guest SOS Reports</span>
+                    <span class="cc-sos-count" id="sos-count-badge">0 active</span>
+                </div>
+                <div class="cc-sos-feed" id="cc-sos-feed">
+                    <div class="empty-state" style="padding:16px;">
+                        <div style="color:var(--text-muted);font-size:0.8rem;">No active SOS reports</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Live Event Feed -->
+            <div class="card cc-feed-card">
+                <div class="card-header">
+                    <span class="card-title">⚡ Live Event Feed</span>
+                </div>
+                <div class="cc-event-feed" id="cc-event-feed">
+                    <div class="empty-state" style="padding:16px;">
+                        <div style="color:var(--text-muted);font-size:0.8rem;">Monitoring for events...</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Emergency Actions -->
+            <div class="card cc-actions-card">
+                <div class="card-header">
+                    <span class="card-title">🚨 Emergency Actions</span>
+                </div>
+                <div class="cc-action-buttons">
+                    <button class="btn cc-btn-evacuate" id="btn-evacuate" onclick="toggleEvacuation()">
+                        🚪 ACTIVATE EVACUATION
+                    </button>
+                    <button class="btn cc-btn-lockdown" onclick="triggerLockdown()">
+                        🔒 LOCKDOWN
+                    </button>
+                    <button class="btn cc-btn-pa" onclick="triggerPA()">
+                        📢 PA ANNOUNCEMENT
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const THREAT_COLORS = {
+        green:  '#00e676',
+        yellow: '#ffab00',
+        orange: '#ff6d00',
+        red:    '#ff1744'
+    };
+
+    let evacActive = false;
+
+    // Poll threat level every 1.5s
+    function pollThreat() {
+        fetch('/api/threat-level')
+            .then(r => r.json())
+            .then(data => {
+                updateThreatGauge(data);
+                updateSignals(data.signals);
+                updateSOS(data.sos_reports || []);
+                document.getElementById('kpi-sos').textContent = data.active_sos_count || 0;
+            })
+            .catch(() => {});
+    }
+
+    function updateThreatGauge(data) {
+        const score = data.score || 0;
+        const color = THREAT_COLORS[data.level_color] || THREAT_COLORS.green;
+
+        // Score number
+        document.getElementById('threat-score').textContent = Math.round(score);
+        document.getElementById('threat-label').textContent = data.level_label || 'NORMAL';
+        document.getElementById('threat-level-badge').textContent = data.level || 'LEVEL 1';
+        document.getElementById('threat-level-badge').style.background = color;
+
+        // SVG arc (327 = circumference of r=52 circle)
+        const offset = 327 - (327 * score / 100);
+        const arc = document.getElementById('threat-arc');
+        arc.style.strokeDashoffset = offset;
+        arc.style.stroke = color;
+
+        // Gauge container glow
+        const gauge = document.getElementById('threat-gauge');
+        gauge.style.setProperty('--glow-color', color);
+    }
+
+    function updateSignals(signals) {
+        if (!signals) return;
+        ['occupancy', 'alerts', 'anomalies', 'surge', 'abandoned'].forEach(key => {
+            const val = Math.round(signals[key] || 0);
+            const fill = document.getElementById('sig-' + key);
+            const valEl = document.getElementById('sig-' + key + '-val');
+            if (fill) {
+                fill.style.width = val + '%';
+                fill.style.background = val > 75 ? '#ff1744' : val > 50 ? '#ff6d00' : val > 25 ? '#ffab00' : '#00e676';
+            }
+            if (valEl) valEl.textContent = val;
+        });
+    }
+
+    function updateSOS(reports) {
+        const feed = document.getElementById('cc-sos-feed');
+        const active = reports.filter(r => r.status === 'active');
+        document.getElementById('sos-count-badge').textContent = active.length + ' active';
+
+        if (active.length === 0) {
+            feed.innerHTML = '<div class="empty-state" style="padding:16px;"><div style="color:var(--text-muted);font-size:0.8rem;">No active SOS reports</div></div>';
+            return;
+        }
+
+        feed.innerHTML = active.slice(-10).reverse().map((r, i) => {
+            const sevClass = r.severity === 'critical' ? 'danger' : r.severity === 'high' ? 'warning' : 'safe';
+            const time = new Date(r.timestamp * 1000).toLocaleTimeString('en-US', {hour12:false});
+            return `
+                <div class="cc-sos-item ${sevClass}">
+                    <div class="cc-sos-header">
+                        <span class="cc-sos-type">${r.emergency_type || 'General'}</span>
+                        <span class="cc-sos-sev ${sevClass}">${(r.severity || 'medium').toUpperCase()}</span>
+                    </div>
+                    <div class="cc-sos-desc">${r.description || 'No details provided'}</div>
+                    <div class="cc-sos-meta">
+                        <span>📍 ${r.location || 'Unknown location'}</span>
+                        <span>🕐 ${time}</span>
+                    </div>
+                    <button class="btn btn-sm cc-btn-resolve" onclick="resolveSOS(${reports.indexOf(r)})">✓ Resolve</button>
+                </div>
+            `;
+        }).join('');
+    }
+
+    function resolveSOS(index) {
+        fetch('/api/sos/resolve', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({index: index})
+        }).then(() => pollThreat());
+    }
+
+    // SSE event handler for command center
+    function handleSSEEvent(data) {
+        if (data.type === 'zone_update') {
+            let total = 0;
+            let alertCount = 0;
+            data.zones.forEach(z => {
+                total += z.occupancy;
+                if (z.alert_level !== 'NORMAL') alertCount++;
+
+                const chip = document.getElementById('cc-zone-' + z.zone_id);
+                if (!chip) return;
+                chip.className = 'cc-zone-chip ' + z.alert_level.toLowerCase();
+                chip.querySelector('.cc-zone-count').textContent = z.occupancy;
+                const fill = chip.querySelector('.progress-fill');
+                fill.style.width = z.density_pct + '%';
+                fill.className = 'progress-fill ' + (z.density_pct >= 95 ? 'danger' : z.density_pct >= 80 ? 'warning' : 'safe');
+            });
+            document.getElementById('kpi-occupancy').textContent = total;
+            document.getElementById('kpi-alerts').textContent = alertCount;
+        }
+
+        // Add events to the live feed
+        if (['alert', 'anomaly', 'SURGE', 'MASS_MOVEMENT', 'crossing'].includes(data.type)) {
+            addEventToFeed(data);
+        }
+
+        if (data.type === 'evacuation') {
+            evacActive = data.action === 'ACTIVATED';
+            updateEvacButton();
+        }
+    }
+
+    function addEventToFeed(data) {
+        const feed = document.getElementById('cc-event-feed');
+        const empty = feed.querySelector('.empty-state');
+        if (empty) empty.remove();
+
+        const time = new Date().toLocaleTimeString('en-US', {hour12:false});
+        const icons = {alert:'🚨', anomaly:'⚡', SURGE:'⚡', MASS_MOVEMENT:'🌊', crossing:'🚶'};
+        const icon = icons[data.type] || '📋';
+
+        let msg = '';
+        if (data.type === 'alert') msg = data.message || `${data.level} alert in ${data.zone_name}`;
+        else if (data.type === 'anomaly') msg = data.description || data.anomaly_type;
+        else if (data.type === 'SURGE') msg = `Density surge: +${data.delta_pct}%`;
+        else if (data.type === 'crossing') msg = `${data.direction} — ${data.zone_name}`;
+        else msg = JSON.stringify(data).substring(0, 80);
+
+        const entry = document.createElement('div');
+        entry.className = 'cc-feed-entry';
+        entry.innerHTML = `<span class="cc-feed-time">${time}</span><span class="cc-feed-icon">${icon}</span><span>${msg}</span>`;
+
+        feed.insertBefore(entry, feed.firstChild);
+        while (feed.children.length > 50) feed.removeChild(feed.lastChild);
+    }
+
+    function toggleEvacuation() {
+        const url = evacActive ? '/api/evacuation/deactivate' : '/api/evacuation/activate';
+        fetch(url, {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'})
+            .then(r => r.json())
+            .then(() => { evacActive = !evacActive; updateEvacButton(); });
+    }
+
+    function updateEvacButton() {
+        const btn = document.getElementById('btn-evacuate');
+        if (evacActive) {
+            btn.textContent = '✅ DEACTIVATE EVACUATION';
+            btn.classList.add('active');
+        } else {
+            btn.textContent = '🚪 ACTIVATE EVACUATION';
+            btn.classList.remove('active');
+        }
+    }
+
+    function triggerLockdown() {
+        if (confirm('⚠️ Initiate facility LOCKDOWN? This will restrict all entry points.')) {
+            addEventToFeed({type:'alert', message:'🔒 LOCKDOWN INITIATED by Command Center', level:'CRITICAL'});
+        }
+    }
+
+    function triggerPA() {
+        const msg = prompt('Enter PA announcement message:');
+        if (msg) {
+            addEventToFeed({type:'alert', message:'📢 PA: ' + msg, level:'WARNING'});
+        }
+    }
+
+    // Check initial evacuation status
+    fetch('/api/evacuation/status').then(r=>r.json()).then(s => {
+        evacActive = s.active;
+        updateEvacButton();
+    });
+
+    // Start polling
+    pollThreat();
+    setInterval(pollThreat, 1500);
+</script>
+{% endblock %}

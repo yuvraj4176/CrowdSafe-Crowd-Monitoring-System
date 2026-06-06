@@ -1,0 +1,329 @@
+{% extends "base.html" %}
+{% block title %}CrowdSafe — Analytics{% endblock %}
+
+{% block head %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+{% endblock %}
+
+{% block content %}
+<!-- Summary Stats -->
+<div class="stats-grid" style="margin-bottom:24px;">
+    <div class="stat-card">
+        <div class="stat-value" id="stat-visitors">{{ stats.total_visitors }}</div>
+        <div class="stat-label">Visitors Today</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value" id="stat-current">{{ total_occupancy }}</div>
+        <div class="stat-label">Current Total</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value" id="stat-peak">--</div>
+        <div class="stat-label">Peak Occupancy</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-value" id="stat-alerts" style="color:var(--danger);">{{ stats.alerts_triggered }}</div>
+        <div class="stat-label">Alerts Today</div>
+    </div>
+</div>
+
+<!-- Charts Grid -->
+<div class="charts-grid">
+    <!-- Occupancy Over Time -->
+    <div class="card">
+        <div class="card-header">
+            <span class="card-title">📈 Occupancy Over Time</span>
+            <select class="form-select" style="width:auto;padding:4px 10px;font-size:0.75rem;" id="occ-timerange">
+                <option value="4">Last 4 hours</option>
+                <option value="8" selected>Last 8 hours</option>
+                <option value="24">Last 24 hours</option>
+            </select>
+        </div>
+        <div class="chart-container">
+            <canvas id="occupancy-chart"></canvas>
+        </div>
+    </div>
+
+    <!-- Peak Hours -->
+    <div class="card">
+        <div class="card-header">
+            <span class="card-title">⏰ Peak Hours Today</span>
+        </div>
+        <div class="chart-container">
+            <canvas id="peak-chart"></canvas>
+        </div>
+    </div>
+
+    <!-- Entry/Exit Rate -->
+    <div class="card">
+        <div class="card-header">
+            <span class="card-title">🔄 Entry/Exit Rate</span>
+        </div>
+        <div class="chart-container">
+            <canvas id="rate-chart"></canvas>
+        </div>
+    </div>
+
+    <!-- Zone Comparison -->
+    <div class="card">
+        <div class="card-header">
+            <span class="card-title">📊 Zone Comparison</span>
+        </div>
+        <div class="chart-container">
+            <canvas id="zone-chart"></canvas>
+        </div>
+    </div>
+
+    <!-- Live Heatmap -->
+    <div class="card">
+        <div class="card-header">
+            <span class="card-title">🔥 Live Density Heatmap</span>
+            <button class="btn btn-sm" id="heatmap-toggle-btn" onclick="toggleHeatmap()" style="padding:4px 12px; font-size:0.75rem;">
+                Toggle Heatmap
+            </button>
+        </div>
+        <div style="position:relative; border-radius:var(--radius-md); overflow:hidden;">
+            <img src="/heatmap_feed" alt="Density Heatmap" id="heatmap-feed"
+                 style="width:100%; height:auto; display:block; border-radius:var(--radius-md);">
+        </div>
+        <div style="padding:8px 12px; font-size:0.72rem; color:var(--text-muted);">
+            Shows areas with highest crowd concentration. Blue = low density, Red = high density.
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    // Chart.js global defaults for theme
+    const isDark = !document.body.classList.contains('light-theme');
+    Chart.defaults.color = isDark ? '#8892a4' : '#5a6275';
+    Chart.defaults.borderColor = isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)';
+
+    const accent = isDark ? '#00e5ff' : '#0052cc';
+    const safe = isDark ? '#00e676' : '#16a34a';
+    const danger = isDark ? '#ff1744' : '#dc2626';
+    const warning = isDark ? '#ffab00' : '#d97706';
+
+    // ─── Occupancy Over Time ────
+    const occCtx = document.getElementById('occupancy-chart').getContext('2d');
+    const occChart = new Chart(occCtx, {
+        type: 'line',
+        data: {
+            labels: [],
+            datasets: []
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, padding: 16 } } },
+            scales: {
+                x: { grid: { display: false } },
+                y: { beginAtZero: true, grid: { color: isDark ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.04)' } }
+            }
+        }
+    });
+
+    // ─── Peak Hours ────
+    const peakCtx = document.getElementById('peak-chart').getContext('2d');
+    const peakChart = new Chart(peakCtx, {
+        type: 'bar',
+        data: {
+            labels: [],
+            datasets: [{
+                label: 'Entries',
+                data: [],
+                backgroundColor: accent + '80',
+                borderColor: accent,
+                borderWidth: 1,
+                borderRadius: 4
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+                x: { grid: { display: false } },
+                y: { beginAtZero: true, grid: { color: isDark ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.04)' } }
+            }
+        }
+    });
+
+    // ─── Entry/Exit Rate ────
+    const rateCtx = document.getElementById('rate-chart').getContext('2d');
+    const rateChart = new Chart(rateCtx, {
+        type: 'line',
+        data: {
+            labels: [],
+            datasets: [
+                {
+                    label: 'Entries',
+                    data: [],
+                    borderColor: safe,
+                    backgroundColor: safe + '20',
+                    fill: true,
+                    tension: 0.4,
+                    pointRadius: 2
+                },
+                {
+                    label: 'Exits',
+                    data: [],
+                    borderColor: danger,
+                    backgroundColor: danger + '20',
+                    fill: true,
+                    tension: 0.4,
+                    pointRadius: 2
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, padding: 16 } } },
+            scales: {
+                x: { grid: { display: false } },
+                y: { beginAtZero: true }
+            }
+        }
+    });
+
+    // ─── Zone Comparison ────
+    const zoneCtx = document.getElementById('zone-chart').getContext('2d');
+    const zoneNames = {{ zones | map(attribute='name') | list | tojson }};
+    const zoneChart = new Chart(zoneCtx, {
+        type: 'bar',
+        data: {
+            labels: zoneNames,
+            datasets: [
+                {
+                    label: 'Current',
+                    data: [],
+                    backgroundColor: accent + '80',
+                    borderRadius: 4
+                },
+                {
+                    label: 'Capacity',
+                    data: {{ zones | map(attribute='capacity') | list | tojson }},
+                    backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.08)',
+                    borderRadius: 4
+                }
+            ]
+        },
+        options: {
+            indexAxis: 'y',
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, padding: 16 } } },
+            scales: {
+                x: { beginAtZero: true },
+                y: { grid: { display: false } }
+            }
+        }
+    });
+
+    // ─── Load Data ────
+    function loadAnalytics() {
+        const hours = document.getElementById('occ-timerange').value;
+
+        // Hourly data for peak hours and entry/exit rate
+        fetch('/api/analytics/hourly')
+            .then(r => r.json())
+            .then(data => {
+                peakChart.data.labels = data.map(d => d.hour + ':00');
+                peakChart.data.datasets[0].data = data.map(d => d.entries);
+                peakChart.update();
+
+                rateChart.data.labels = data.map(d => d.hour + ':00');
+                rateChart.data.datasets[0].data = data.map(d => d.entries);
+                rateChart.data.datasets[1].data = data.map(d => d.exits);
+                rateChart.update();
+            });
+
+        // Snapshot data for occupancy over time
+        fetch('/api/analytics/snapshots?hours=' + hours)
+            .then(r => r.json())
+            .then(data => {
+                const datasets = [];
+                const colors = [accent, safe, warning, danger, '#a855f7'];
+                let colorIdx = 0;
+
+                for (const [zoneId, zoneData] of Object.entries(data)) {
+                    const color = colors[colorIdx++ % colors.length];
+                    datasets.push({
+                        label: zoneData.name,
+                        data: zoneData.snapshots.map(s => s.occupancy),
+                        borderColor: color,
+                        backgroundColor: color + '10',
+                        tension: 0.4,
+                        pointRadius: 2,
+                        fill: false
+                    });
+
+                    if (occChart.data.labels.length === 0 && zoneData.snapshots.length > 0) {
+                        occChart.data.labels = zoneData.snapshots.map(s => {
+                            const d = new Date(s.sampled_at);
+                            return d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false });
+                        });
+                    }
+                }
+
+                occChart.data.datasets = datasets;
+                occChart.update();
+            });
+
+        // Current zones for comparison
+        fetch('/api/zones')
+            .then(r => r.json())
+            .then(zones => {
+                zoneChart.data.datasets[0].data = zones.map(z => z.occupancy);
+                zoneChart.update();
+
+                // Update stats
+                const total = zones.reduce((sum, z) => sum + z.occupancy, 0);
+                document.getElementById('stat-current').textContent = total;
+
+                // Update peak occupancy
+                const peak = Math.max(total, parseInt(document.getElementById('stat-peak').textContent) || 0);
+                document.getElementById('stat-peak').textContent = peak;
+            });
+
+        // Today stats
+        fetch('/api/analytics/stats')
+            .then(r => r.json())
+            .then(stats => {
+                document.getElementById('stat-visitors').textContent = stats.total_visitors;
+                document.getElementById('stat-alerts').textContent = stats.alerts_triggered;
+            });
+    }
+
+    document.getElementById('occ-timerange').addEventListener('change', loadAnalytics);
+
+    // Load on page load
+    loadAnalytics();
+
+    // Auto-refresh every 30 seconds
+    setInterval(loadAnalytics, 30000);
+
+    // Heatmap toggle
+    function toggleHeatmap() {
+        fetch('/api/heatmap/toggle', { method: 'POST' })
+            .then(r => r.json())
+            .then(data => {
+                const btn = document.getElementById('heatmap-toggle-btn');
+                const feed = document.getElementById('heatmap-feed');
+                if (data.enabled) {
+                    btn.textContent = 'Heatmap ON';
+                    btn.style.background = 'var(--safe)';
+                    btn.style.color = '#000';
+                    feed.style.opacity = '1';
+                } else {
+                    btn.textContent = 'Heatmap OFF';
+                    btn.style.background = '';
+                    btn.style.color = '';
+                    feed.style.opacity = '0.3';
+                }
+            });
+    }
+</script>
+{% endblock %}

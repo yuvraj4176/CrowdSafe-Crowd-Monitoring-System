@@ -1,0 +1,181 @@
+{% extends "base.html" %}
+{% block title %}CrowdSafe — Live Dashboard{% endblock %}
+
+{% block content %}
+<div class="dashboard-grid">
+    <!-- Left Column: Video Feed -->
+    <div>
+        <div class="card" style="padding: 12px;">
+            <div class="card-header">
+                <span class="card-title">📹 Live Feed</span>
+                <div style="display:flex; gap:6px;">
+                    <span class="video-badge badge-live">● LIVE</span>
+                    <span class="video-badge badge-fps" id="fps-display">FPS: --</span>
+                </div>
+            </div>
+            <div class="video-container">
+                <img src="/video_feed" alt="Live Feed" id="video-feed">
+            </div>
+        </div>
+
+        <!-- Activity Log -->
+        <div class="card" style="margin-top: 16px;">
+            <div class="card-header">
+                <span class="card-title">📋 Activity Log</span>
+                <span class="text-muted" style="font-size:0.75rem; color:var(--text-muted);" id="log-count">0 events</span>
+            </div>
+            <div class="activity-log" id="activity-log">
+                <div class="empty-state" style="padding:20px;">
+                    <div style="color:var(--text-muted); font-size:0.85rem;">Waiting for activity...</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Right Column: Zone Cards -->
+    <div>
+        <div class="card-header" style="margin-bottom: 12px;">
+            <span class="card-title">📍 Zone Status</span>
+            <span style="font-size:0.75rem; color:var(--text-muted);" id="total-count">
+                Total: 0
+            </span>
+        </div>
+
+        <div class="zone-cards" id="zone-cards">
+            {% for zone in zones %}
+            <div class="zone-card {{ zone.alert_level|lower }}" id="zone-{{ zone.id }}" data-zone-id="{{ zone.id }}">
+                <div class="zone-card-header">
+                    <span class="zone-name">{{ zone.name }}</span>
+                    <div class="zone-trend" title="Trend">
+                        {% if zone.trend == 'rising' %}↑
+                        {% elif zone.trend == 'falling' %}↓
+                        {% else %}→{% endif %}
+                    </div>
+                </div>
+                <div class="zone-occupancy">
+                    <span class="zone-count">{{ zone.occupancy }}</span>
+                    <span class="zone-capacity">/ {{ zone.capacity }}</span>
+                </div>
+                <div class="progress-bar">
+                    <div class="progress-fill {% if zone.density_pct >= 95 %}danger{% elif zone.density_pct >= 80 %}warning{% else %}safe{% endif %}"
+                         style="width: {{ zone.density_pct }}%"></div>
+                </div>
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <div class="zone-staff">
+                        {% for name in zone.staff %}
+                        <span class="staff-chip">👤 {{ name }}</span>
+                        {% endfor %}
+                        {% if not zone.staff %}
+                        <span class="staff-chip" style="color:var(--warning);">⚠ No staff</span>
+                        {% endif %}
+                    </div>
+                    <span style="font-size:0.7rem; color:var(--text-muted);">
+                        {{ "%.1f"|format(zone.density_pct) }}%
+                    </span>
+                </div>
+            </div>
+            {% endfor %}
+
+            {% if not zones %}
+            <div class="empty-state">
+                <div class="empty-state-icon">📍</div>
+                <p>No zones configured</p>
+                <a href="/settings" class="btn btn-primary btn-sm" style="margin-top:12px;">Add Zone</a>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    let logCount = 0;
+    const maxLogEntries = 50;
+
+    function handleSSEEvent(data) {
+        if (data.type === 'zone_update') {
+            updateZoneCards(data.zones);
+        }
+        if (data.type === 'crossing') {
+            addLogEntry(data);
+        }
+    }
+
+    function updateZoneCards(zones) {
+        let total = 0;
+        zones.forEach(zone => {
+            total += zone.occupancy;
+            const card = document.getElementById('zone-' + zone.zone_id);
+            if (!card) return;
+
+            // Update alert class
+            card.className = 'zone-card ' + zone.alert_level.toLowerCase();
+
+            // Update count
+            card.querySelector('.zone-count').textContent = zone.occupancy;
+
+            // Update progress bar
+            const fill = card.querySelector('.progress-fill');
+            fill.style.width = zone.density_pct + '%';
+            fill.className = 'progress-fill ' +
+                (zone.density_pct >= 95 ? 'danger' : zone.density_pct >= 80 ? 'warning' : 'safe');
+
+            // Update trend
+            const trendEl = card.querySelector('.zone-trend');
+            trendEl.textContent = zone.trend === 'rising' ? '↑' : zone.trend === 'falling' ? '↓' : '→';
+
+            // Update density text
+            const densitySpan = card.querySelector('div:last-child > span:last-child');
+            if (densitySpan) densitySpan.textContent = zone.density_pct.toFixed(1) + '%';
+
+            // Update staff
+            const staffContainer = card.querySelector('.zone-staff');
+            if (staffContainer && zone.staff) {
+                if (zone.staff.length > 0) {
+                    staffContainer.innerHTML = zone.staff.map(n =>
+                        `<span class="staff-chip">👤 ${n}</span>`
+                    ).join('');
+                } else {
+                    staffContainer.innerHTML = '<span class="staff-chip" style="color:var(--warning);">⚠ No staff</span>';
+                }
+            }
+        });
+
+        document.getElementById('total-count').textContent = 'Total: ' + total;
+    }
+
+    function addLogEntry(data) {
+        const log = document.getElementById('activity-log');
+        
+        // Remove empty state
+        const emptyState = log.querySelector('.empty-state');
+        if (emptyState) emptyState.remove();
+
+        const now = new Date();
+        const time = now.toLocaleTimeString('en-US', { hour12: false });
+        const isEntry = data.direction === 'ENTRY';
+
+        const entry = document.createElement('div');
+        entry.className = 'log-entry';
+        entry.innerHTML = `
+            <span class="log-time">${time}</span>
+            <span class="log-direction ${isEntry ? 'log-entry-in' : 'log-entry-out'}">
+                ${isEntry ? '+1 IN' : '-1 OUT'}
+            </span>
+            <span>${data.zone_name}</span>
+        `;
+
+        log.insertBefore(entry, log.firstChild);
+        logCount++;
+
+        // Trim old entries
+        while (log.children.length > maxLogEntries) {
+            log.removeChild(log.lastChild);
+        }
+
+        document.getElementById('log-count').textContent = logCount + ' events';
+    }
+
+</script>
+{% endblock %}

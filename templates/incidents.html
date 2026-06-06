@@ -1,0 +1,134 @@
+{% extends "base.html" %}
+{% block title %}CrowdSafe — Incidents{% endblock %}
+
+{% block content %}
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;">
+    <!-- Create Incident -->
+    <div>
+        <div class="card-header" style="margin-bottom:16px;">
+            <span class="card-title">📝 Report Incident</span>
+        </div>
+        <div class="card">
+            <div class="form-group">
+                <label class="form-label">Zone</label>
+                <select class="form-select" id="inc-zone">
+                    {% for zone in zones %}
+                    <option value="{{ zone.id }}">{{ zone.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Type</label>
+                <select class="form-select" id="inc-type">
+                    <option value="overcrowding">Overcrowding</option>
+                    <option value="safety">Safety Concern</option>
+                    <option value="medical">Medical Emergency</option>
+                    <option value="security">Security Issue</option>
+                    <option value="equipment">Equipment Failure</option>
+                    <option value="general">General</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Severity</label>
+                <select class="form-select" id="inc-severity">
+                    <option value="LOW">Low</option>
+                    <option value="MEDIUM" selected>Medium</option>
+                    <option value="HIGH">High</option>
+                    <option value="CRITICAL">Critical</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Description</label>
+                <textarea class="form-input" id="inc-desc" rows="3" placeholder="Describe the incident..."></textarea>
+            </div>
+            <button class="btn btn-primary" onclick="createIncident()" style="width:100%;">📝 Submit Incident</button>
+        </div>
+
+        <!-- Open Incidents -->
+        <div class="card-header" style="margin:20px 0 12px;">
+            <span class="card-title">🔴 Open Incidents ({{ open_incidents|length }})</span>
+        </div>
+        <div id="open-incidents">
+            {% for inc in open_incidents %}
+            <div class="alert-card {{ 'critical' if inc.severity in ('HIGH','CRITICAL') else 'warning' }}-alert" style="margin-bottom:12px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+                    <span class="alert-level-badge badge-{{ 'critical' if inc.severity in ('HIGH','CRITICAL') else 'warning' }}" style="font-size:0.65rem;">{{ inc.severity }}</span>
+                    <span style="font-size:0.75rem;color:var(--text-muted);">{{ inc.zone_name }}</span>
+                </div>
+                <div style="font-weight:600;font-size:0.9rem;margin-bottom:4px;">{{ inc.type|title }}</div>
+                <div style="font-size:0.8rem;color:var(--text-secondary);margin-bottom:12px;">{{ inc.description }}</div>
+                <div style="display:flex;gap:8px;">
+                    <button class="btn btn-sm" onclick="resolveIncident({{ inc.id }})">✅ Resolve</button>
+                    <span style="font-size:0.7rem;color:var(--text-muted);align-self:center;">{{ inc.created_at }}</span>
+                </div>
+            </div>
+            {% endfor %}
+            {% if not open_incidents %}
+            <div class="empty-state"><div class="empty-state-icon">✅</div><p>No open incidents</p></div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Incident History -->
+    <div>
+        <div class="card-header" style="margin-bottom:16px;">
+            <span class="card-title">📜 Incident History</span>
+        </div>
+        <div class="card">
+            <table class="data-table">
+                <thead><tr><th>Time</th><th>Zone</th><th>Type</th><th>Severity</th><th>Status</th></tr></thead>
+                <tbody>
+                    {% for inc in all_incidents %}
+                    <tr>
+                        <td class="mono" style="font-size:0.72rem;">{{ inc.created_at }}</td>
+                        <td>{{ inc.zone_name or '—' }}</td>
+                        <td>{{ inc.type|title }}</td>
+                        <td><span class="alert-level-badge badge-{{ 'critical' if inc.severity in ('HIGH','CRITICAL') else 'warning' }}" style="font-size:0.6rem;">{{ inc.severity }}</span></td>
+                        <td>
+                            {% if inc.status == 'resolved' %}
+                            <span style="color:var(--safe);">✅ Resolved</span>
+                            {% else %}
+                            <span style="color:var(--warning);">⏳ Open</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                    {% if not all_incidents %}
+                    <tr><td colspan="5" class="empty-state" style="padding:20px;">No incidents recorded</td></tr>
+                    {% endif %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    function createIncident() {
+        const data = {
+            zone_id: document.getElementById('inc-zone').value,
+            type: document.getElementById('inc-type').value,
+            severity: document.getElementById('inc-severity').value,
+            description: document.getElementById('inc-desc').value
+        };
+        fetch('/api/incidents', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(data)
+        }).then(r => r.json()).then(r => {
+            if (r.status === 'ok') location.reload();
+        });
+    }
+
+    function resolveIncident(id) {
+        fetch(`/api/incidents/${id}`, {
+            method: 'PUT',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({status: 'resolved'})
+        }).then(r => r.json()).then(r => {
+            if (r.status === 'ok') location.reload();
+        });
+    }
+</script>
+{% endblock %}

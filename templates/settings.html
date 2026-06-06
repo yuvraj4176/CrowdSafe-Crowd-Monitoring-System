@@ -1,0 +1,704 @@
+{% extends "base.html" %}
+{% block title %}CrowdSafe — Settings{% endblock %}
+
+{% block content %}
+<div style="max-width:800px; margin:0 auto;">
+
+    <!-- Video Source -->
+    <div class="settings-section">
+        <div class="settings-title">📹 Video Source</div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px;">
+            <div class="form-group">
+                <label class="form-label">Source Type</label>
+                <select class="form-select" id="set-source-type" onchange="handleSourceTypeChange()">
+                    <option value="webcam">Webcam</option>
+                    <option value="file">Video File</option>
+                    <option value="rtsp">RTSP Stream</option>
+                </select>
+            </div>
+            <div class="form-group" id="webcam-index-group">
+                <label class="form-label">Camera Device</label>
+                <select class="form-select" id="set-webcam-index" onchange="document.getElementById('set-source-path').value = this.value;">
+                    <option value="0">Camera 0 (Built-in / Default)</option>
+                    <option value="1">Camera 1 (External / Phone)</option>
+                    <option value="2">Camera 2</option>
+                    <option value="3">Camera 3</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Source Path / URL</label>
+                <input type="text" class="form-input" id="set-source-path" placeholder="0 for webcam, or file path / RTSP URL"
+                       value="{{ settings.get('source_path', '0') }}">
+            </div>
+            <div class="form-group">
+                <label class="form-label">Resolution</label>
+                <select class="form-select" id="set-resolution">
+                    <option value="640x480" selected>640 × 480</option>
+                    <option value="800x600">800 × 600</option>
+                    <option value="1280x720">1280 × 720</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label class="form-label">Target FPS</label>
+                <select class="form-select" id="set-fps">
+                    <option value="5">5 FPS</option>
+                    <option value="10" selected>10 FPS</option>
+                    <option value="15">15 FPS</option>
+                    <option value="20">20 FPS</option>
+                </select>
+            </div>
+        </div>
+    </div>
+
+    <!-- Zone Configuration -->
+    <div class="settings-section">
+        <div class="settings-title" style="display:flex; justify-content:space-between; align-items:center;">
+            <span>📍 Zone Configuration</span>
+            <button class="btn btn-primary btn-sm" onclick="addZone()">+ Add Zone</button>
+        </div>
+
+        <table class="data-table" id="zones-table">
+            <thead>
+                <tr>
+                    <th>Zone Name</th>
+                    <th>Capacity</th>
+                    <th>Warning %</th>
+                    <th>Critical %</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for zone in zones %}
+                <tr id="zone-row-{{ zone.id }}">
+                    <td>
+                        <input type="text" class="form-input" value="{{ zone.name }}" style="padding:4px 8px;"
+                               onchange="updateZone('{{ zone.id }}', 'name', this.value)">
+                    </td>
+                    <td>
+                        <input type="number" class="form-input" value="{{ zone.capacity }}" style="width:80px;padding:4px 8px;"
+                               onchange="updateZone('{{ zone.id }}', 'capacity', parseInt(this.value))">
+                    </td>
+                    <td>
+                        <input type="number" class="form-input" value="{{ zone.warning_pct }}" style="width:70px;padding:4px 8px;"
+                               onchange="updateZone('{{ zone.id }}', 'warning_pct', parseInt(this.value))">
+                    </td>
+                    <td>
+                        <input type="number" class="form-input" value="{{ zone.critical_pct }}" style="width:70px;padding:4px 8px;"
+                               onchange="updateZone('{{ zone.id }}', 'critical_pct', parseInt(this.value))">
+                    </td>
+                    <td style="display:flex; gap:8px;">
+                        <button class="btn btn-primary btn-sm"
+                                data-polygon='{{ zone.polygon_points|default("[]")|safe }}'
+                                onclick="openDrawModal(this, '{{ zone.id }}', {{ zone.line_x1|default(0) }}, {{ zone.line_y1|default(240) }}, {{ zone.line_x2|default(640) }}, {{ zone.line_y2|default(240) }}, {{ zone.normal_x|default(0) }}, {{ zone.normal_y|default(1) }})">✏️ Draw</button>
+                        <button class="btn btn-danger btn-sm" onclick="deleteZone('{{ zone.id }}')">✕</button>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Alert Settings -->
+    <div class="settings-section">
+        <div class="settings-title">🔔 Alert Settings</div>
+        <div style="display:grid; grid-template-columns:1fr auto; gap:16px 24px; align-items:center;">
+            <span>Enable Sound Alerts</span>
+            <label class="toggle">
+                <input type="checkbox" id="set-sound" checked>
+                <span class="toggle-slider"></span>
+            </label>
+
+            <span>Enable Browser Notifications</span>
+            <label class="toggle">
+                <input type="checkbox" id="set-notifications" checked>
+                <span class="toggle-slider"></span>
+            </label>
+
+            <span>Enable Drift Correction</span>
+            <label class="toggle">
+                <input type="checkbox" id="set-drift" checked>
+                <span class="toggle-slider"></span>
+            </label>
+
+            <span>Correction Interval</span>
+            <select class="form-select" style="width:auto;padding:4px 10px;font-size:0.85rem;" id="set-drift-interval">
+                <option value="60">1 minute</option>
+                <option value="120" selected>2 minutes</option>
+                <option value="300">5 minutes</option>
+            </select>
+        </div>
+    </div>
+
+    <!-- Email Settings -->
+    <div class="settings-section">
+        <div class="settings-title">📧 Email Alerts</div>
+        <div style="display:grid; grid-template-columns:1fr auto; gap:16px 24px; align-items:center; margin-bottom:16px;">
+            <span>Enable Email Alerts</span>
+            <label class="toggle">
+                <input type="checkbox" id="set-email-enabled">
+                <span class="toggle-slider"></span>
+            </label>
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px;">
+            <div class="form-group">
+                <label class="form-label">Sender Email</label>
+                <input type="email" class="form-input" id="set-email-sender"
+                       value="{{ settings.get('email_sender', '') }}" placeholder="crowdsafe@gmail.com">
+            </div>
+            <div class="form-group">
+                <label class="form-label">App Password</label>
+                <input type="password" class="form-input" id="set-email-password" placeholder="Gmail App Password">
+            </div>
+        </div>
+        <div class="form-group">
+            <label class="form-label">Recipient Emails (one per line)</label>
+            <textarea class="form-input" id="set-email-recipients" rows="3"
+                      placeholder="supervisor@venue.com&#10;security@venue.com"
+                      style="resize:vertical;">{{ settings.get('email_recipients', '') }}</textarea>
+        </div>
+        <div style="display:flex; gap:16px; font-size:0.85rem;">
+            <label><input type="checkbox" id="set-email-warning"> Send on Warning</label>
+            <label><input type="checkbox" id="set-email-critical" checked> Send on Critical</label>
+            <label><input type="checkbox" id="set-email-emergency" checked> Send on Emergency</label>
+        </div>
+    </div>
+
+    <!-- Appearance -->
+    <div class="settings-section">
+        <div class="settings-title">🎨 Appearance</div>
+        <div style="display:grid; grid-template-columns:1fr auto; gap:16px 24px; align-items:center;">
+            <span>Theme</span>
+            <select class="form-select" style="width:auto;padding:4px 10px;font-size:0.85rem;" id="set-theme"
+                    onchange="switchTheme(this.value)">
+                <option value="dark">🌙 Dark</option>
+                <option value="light">☀ Light</option>
+            </select>
+        </div>
+    </div>
+
+    <!-- Save Button -->
+    <div style="display:flex; gap:12px; justify-content:flex-end; margin-top:24px;">
+        <button class="btn" onclick="resetSettings()">Reset to Defaults</button>
+        <button class="btn btn-primary" onclick="saveSettings()" style="padding:10px 32px;">
+            💾 Save Settings
+        </button>
+    </div>
+</div>
+
+<!-- Draw Zone Modal -->
+<div id="draw-modal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.8); z-index:9999; flex-direction:column; align-items:center; justify-content:center;">
+    <div style="background:var(--bg-secondary); padding:24px; border-radius:12px; border:1px solid var(--border-color); width:max-content; box-shadow:0 10px 30px rgba(0,0,0,0.5);">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+            <h3 style="margin:0; font-size:1.2rem;">✏️ Draw Zone Layout</h3>
+            <button class="btn btn-sm" onclick="closeDrawModal()" style="background:transparent; border:none; color:var(--text-muted); font-size:1.2rem;">✕</button>
+        </div>
+
+        <!-- Phase tabs -->
+        <div style="display:flex; gap:8px; margin-bottom:12px;">
+            <button class="btn btn-sm" id="phase-poly-btn" onclick="switchDrawPhase('polygon')" style="flex:1;">
+                1. Draw Boundary (Polygon)
+            </button>
+            <button class="btn btn-sm" id="phase-line-btn" onclick="switchDrawPhase('line')" style="flex:1;">
+                2. Draw Crossing Line
+            </button>
+        </div>
+
+        <p style="margin:0 0 12px 0; color:var(--text-muted); font-size:0.9rem; font-weight:500; min-height:20px;" id="draw-instructions">
+            Click to add polygon points. Double-click to close the shape.
+        </p>
+        <div style="position:relative; width:640px; height:480px; background:#111; border:2px solid var(--border-color); border-radius:8px; overflow:hidden;">
+            <img id="draw-bg" src="" style="position:absolute; top:0; left:0; width:100%; height:100%; object-fit:contain; opacity:0.7;">
+            <canvas id="draw-canvas" width="640" height="480" style="position:absolute; top:0; left:0; cursor:crosshair;"></canvas>
+        </div>
+        <div style="display:flex; justify-content:space-between; margin-top:12px;">
+            <div style="display:flex; gap:8px;">
+                <button class="btn btn-sm" style="background:var(--bg-hover);" onclick="clearCanvas()">🗑️ Clear / Restart</button>
+                <button class="btn btn-sm" style="background:var(--bg-hover);" onclick="undoLastPoint()">↩ Undo</button>
+                <button class="btn btn-sm" id="close-poly-btn" style="background:var(--bg-hover); display:none;" onclick="closePolygon()">⬡ Close Shape</button>
+            </div>
+            <button class="btn btn-primary btn-sm" onclick="saveDrawing()">💾 Save Layout</button>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+    // Initialize theme selector
+    const currentTheme = localStorage.getItem('crowdsafe-theme') || 'dark';
+    document.getElementById('set-theme').value = currentTheme;
+
+    function switchTheme(theme) {
+        if (theme === 'light') {
+            document.body.classList.add('light-theme');
+        } else {
+            document.body.classList.remove('light-theme');
+        }
+        localStorage.setItem('crowdsafe-theme', theme);
+        document.getElementById('theme-toggle').textContent = theme === 'light' ? '🌙' : '☀';
+    }
+
+    function saveSettings() {
+        const data = {
+            source_type: document.getElementById('set-source-type').value,
+            source_path: document.getElementById('set-source-path').value,
+            resolution: document.getElementById('set-resolution').value,
+            fps: document.getElementById('set-fps').value,
+            sound_enabled: document.getElementById('set-sound').checked ? '1' : '0',
+            notifications_enabled: document.getElementById('set-notifications').checked ? '1' : '0',
+            drift_enabled: document.getElementById('set-drift').checked ? '1' : '0',
+            drift_interval: document.getElementById('set-drift-interval').value,
+            email_enabled: document.getElementById('set-email-enabled').checked ? '1' : '0',
+            email_sender: document.getElementById('set-email-sender').value,
+            email_password: document.getElementById('set-email-password').value,
+            email_recipients: document.getElementById('set-email-recipients').value,
+            email_on_warning: document.getElementById('set-email-warning').checked ? '1' : '0',
+            email_on_critical: document.getElementById('set-email-critical').checked ? '1' : '0',
+            email_on_emergency: document.getElementById('set-email-emergency').checked ? '1' : '0'
+        };
+
+        fetch('/api/settings', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(data)
+        })
+        .then(r => r.json())
+        .then(result => {
+            if (result.status === 'ok') {
+                if (result.restarted) {
+                    showToast('Settings saved! Video source restarting...');
+                } else {
+                    showToast('Settings saved successfully!');
+                }
+            }
+        });
+    }
+
+    function resetSettings() {
+        if (!confirm('Reset all settings to defaults?')) return;
+        location.reload();
+    }
+
+    function addZone() {
+        const name = prompt('Zone name:');
+        if (!name) return;
+        const capacity = parseInt(prompt('Capacity:', '50'));
+        if (isNaN(capacity)) return;
+
+        fetch('/api/zones/create', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name, capacity })
+        })
+        .then(r => r.json())
+        .then(result => {
+            if (result.status === 'ok') location.reload();
+        });
+    }
+
+    function updateZone(zoneId, field, value) {
+        const data = {};
+        data[field] = value;
+        fetch(`/api/zones/${zoneId}/update`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(data)
+        });
+    }
+
+    function deleteZone(zoneId) {
+        if (!confirm('Delete this zone? All data for this zone will be lost.')) return;
+        fetch(`/api/zones/${zoneId}/delete`, { method: 'DELETE' })
+            .then(r => r.json())
+            .then(result => {
+                if (result.status === 'ok') {
+                    document.getElementById('zone-row-' + zoneId).remove();
+                }
+            });
+    }
+
+    function showToast(msg) {
+        const toast = document.createElement('div');
+        toast.style.cssText = 'position:fixed;bottom:24px;right:24px;background:var(--safe);color:#000;padding:12px 24px;border-radius:var(--radius-md);font-weight:600;z-index:10000;animation:slideDown 0.3s ease;';
+        toast.textContent = msg;
+        document.body.appendChild(toast);
+        setTimeout(() => toast.remove(), 3000);
+    }
+
+    function handleSourceTypeChange() {
+        const type = document.getElementById('set-source-type').value;
+        const pathInput = document.getElementById('set-source-path');
+        const webcamGroup = document.getElementById('webcam-index-group');
+
+        if (type === 'webcam') {
+            webcamGroup.style.display = 'block';
+            const idx = document.getElementById('set-webcam-index').value;
+            pathInput.value = idx;
+        } else if (type === 'file') {
+            webcamGroup.style.display = 'none';
+            pathInput.placeholder = 'e.g., C:/videos/crowd.mp4';
+            if (pathInput.value === '0' || pathInput.value === '1' || pathInput.value === '2' || pathInput.value === '3') pathInput.value = '';
+        } else if (type === 'rtsp') {
+            webcamGroup.style.display = 'none';
+            pathInput.placeholder = 'e.g., rtsp://user:pass@192.168.1.100:554/stream';
+            if (pathInput.value === '0' || pathInput.value === '1' || pathInput.value === '2' || pathInput.value === '3') pathInput.value = '';
+        }
+    }
+
+    // Initialize on load: detect source type and set UI
+    (function() {
+        const savedPath = document.getElementById('set-source-path').value;
+        const sourceType = document.getElementById('set-source-type');
+        const webcamGroup = document.getElementById('webcam-index-group');
+        const webcamIndex = document.getElementById('set-webcam-index');
+
+        if (savedPath.startsWith('rtsp')) {
+            sourceType.value = 'rtsp';
+            webcamGroup.style.display = 'none';
+        } else if (['0','1','2','3'].includes(savedPath)) {
+            sourceType.value = 'webcam';
+            webcamIndex.value = savedPath;
+            webcamGroup.style.display = 'block';
+        } else if (savedPath && savedPath !== '0') {
+            sourceType.value = 'file';
+            webcamGroup.style.display = 'none';
+        }
+    })();
+
+    // ─── Interactive Drawing Logic (Polygon + Crossing Line) ───
+    let currentPhase = 'polygon';   // 'polygon' or 'line'
+    let polyPoints = [];            // [{x,y}, ...] in canvas coords
+    let polyClosed = false;
+    let lineState = 0;              // 0:start 1:end 2:normal 3:done
+    let linePts = {x1:0,y1:0,x2:0,y2:0,nx:0,ny:0}; // canvas coords
+    let currentDrawZoneId = null;
+    let canvas, ctx;
+    let frameW = 640, frameH = 480; // actual frame resolution (updated on image load)
+
+    window.addEventListener('DOMContentLoaded', () => {
+        canvas = document.getElementById('draw-canvas');
+        if (canvas) {
+            ctx = canvas.getContext('2d');
+            canvas.addEventListener('mousedown', onCanvasClick);
+            canvas.addEventListener('mousemove', onCanvasMove);
+            canvas.addEventListener('dblclick', onCanvasDblClick);
+        }
+    });
+
+    function coords(e) {
+        const r = canvas.getBoundingClientRect();
+        return {
+            x: Math.round((e.clientX - r.left) * canvas.width / r.width),
+            y: Math.round((e.clientY - r.top) * canvas.height / r.height)
+        };
+    }
+
+    // ── Coordinate scaling (canvas 640x480 ↔ frame WxH) ──
+    function _renderRect() {
+        // object-fit:contain — compute where the image actually renders
+        const cW = canvas.width, cH = canvas.height;
+        const imgAsp = frameW / frameH, canAsp = cW / cH;
+        let rW, rH, oX, oY;
+        if (imgAsp > canAsp) { rW = cW; rH = cW / imgAsp; oX = 0; oY = (cH - rH) / 2; }
+        else                 { rH = cH; rW = cH * imgAsp; oY = 0; oX = (cW - rW) / 2; }
+        return { rW, rH, oX, oY };
+    }
+    function canvasToFrame(cx, cy) {
+        const { rW, rH, oX, oY } = _renderRect();
+        return { x: Math.round((cx - oX) / rW * frameW), y: Math.round((cy - oY) / rH * frameH) };
+    }
+    function frameToCanvas(fx, fy) {
+        const { rW, rH, oX, oY } = _renderRect();
+        return { x: Math.round(fx / frameW * rW + oX), y: Math.round(fy / frameH * rH + oY) };
+    }
+    function scalePointsToCanvas(pts) {
+        return pts.map(p => frameToCanvas(p.x, p.y));
+    }
+    function scalePointsToFrame(pts) {
+        return pts.map(p => canvasToFrame(p.x, p.y));
+    }
+
+    // ── Modal open / close ──
+    function openDrawModal(btn, zoneId, x1, y1, x2, y2, nx, ny) {
+        currentDrawZoneId = zoneId;
+        document.getElementById('draw-modal').style.display = 'flex';
+
+        // Store raw frame-space coords; will convert after image loads
+        const _rawPoly = btn.getAttribute('data-polygon') || '[]';
+        const _rawLine = {x1,y1,x2,y2,nx,ny};
+
+        const bg = document.getElementById('draw-bg');
+        bg.onload = function() {
+            frameW = bg.naturalWidth  || 640;
+            frameH = bg.naturalHeight || 480;
+
+            // Load existing polygon (frame coords → canvas coords)
+            try {
+                const framePts = JSON.parse(_rawPoly);
+                polyPoints = framePts.length >= 3 ? scalePointsToCanvas(framePts) : framePts;
+                polyClosed = polyPoints.length >= 3;
+            } catch(e) { polyPoints = []; polyClosed = false; }
+
+            // Load existing line (frame coords → canvas coords)
+            const hasLine = (_rawLine.x1 !== _rawLine.x2 || _rawLine.y1 !== _rawLine.y2);
+            if (hasLine) {
+                const p1 = frameToCanvas(_rawLine.x1, _rawLine.y1);
+                const p2 = frameToCanvas(_rawLine.x2, _rawLine.y2);
+                linePts = {x1:p1.x, y1:p1.y, x2:p2.x, y2:p2.y, nx:_rawLine.nx, ny:_rawLine.ny};
+                lineState = 3;
+            } else {
+                linePts = {x1:0,y1:0,x2:0,y2:0,nx:0,ny:0};
+                lineState = 0;
+            }
+
+            // Pick initial phase
+            if (polyClosed && hasLine) {
+                currentPhase = 'polygon';
+                setInstr("Layout loaded. Click a phase tab to redraw that part, or Save Layout.");
+                setActiveTab(null);
+            } else if (polyClosed) {
+                currentPhase = 'line'; lineState = 0;
+                setInstr('Step 1: Click to set crossing line START point.');
+                setActiveTab('line');
+            } else {
+                switchDrawPhase('polygon');
+            }
+            updateCloseBtn();
+            redrawCanvas();
+        };
+        bg.src = '/api/frame/clean?t=' + Date.now();
+    }
+
+    function closeDrawModal() {
+        document.getElementById('draw-modal').style.display = 'none';
+        currentDrawZoneId = null;
+    }
+
+    // ── Phase switching ──
+    function switchDrawPhase(phase) {
+        currentPhase = phase;
+        if (phase === 'polygon') {
+            // Reset polygon for redraw
+            polyPoints = []; polyClosed = false;
+            setInstr('Click to place polygon vertices. Double-click to close the shape.');
+        } else {
+            // Reset line for redraw
+            lineState = 0;
+            setInstr('Step 1: Click to set crossing line START point.');
+        }
+        setActiveTab(phase);
+        updateCloseBtn();
+        redrawCanvas();
+    }
+
+    function setActiveTab(active) {
+        const pb = document.getElementById('phase-poly-btn');
+        const lb = document.getElementById('phase-line-btn');
+        pb.style.background = active === 'polygon' ? 'var(--primary)' : '';
+        pb.style.color      = active === 'polygon' ? '#fff' : '';
+        lb.style.background  = active === 'line' ? 'var(--primary)' : '';
+        lb.style.color       = active === 'line' ? '#fff' : '';
+    }
+
+    function setInstr(html) {
+        document.getElementById('draw-instructions').innerHTML = html;
+    }
+
+    function updateCloseBtn() {
+        const b = document.getElementById('close-poly-btn');
+        if (b) b.style.display = (currentPhase === 'polygon' && polyPoints.length >= 3 && !polyClosed) ? '' : 'none';
+    }
+
+    // ── Canvas click ──
+    function onCanvasClick(e) {
+        const {x, y} = coords(e);
+        if (currentPhase === 'polygon' && !polyClosed) {
+            // Snap-close if clicking near first point
+            if (polyPoints.length >= 3) {
+                const f = polyPoints[0];
+                if (Math.hypot(x - f.x, y - f.y) < 12) { closePolygon(); return; }
+            }
+            polyPoints.push({x, y});
+            updateCloseBtn();
+            redrawCanvas();
+            if (polyPoints.length === 1) setInstr('Click to add more vertices. Double-click or click near the first point to close.');
+        } else if (currentPhase === 'line') {
+            if (lineState === 0) {
+                linePts.x1 = x; linePts.y1 = y;
+                lineState = 1;
+                setInstr('Step 2: Click to set crossing line END point.');
+            } else if (lineState === 1) {
+                linePts.x2 = x; linePts.y2 = y;
+                lineState = 2;
+                setInstr('Step 3: Click INSIDE the zone to set entry direction.');
+            } else if (lineState === 2) {
+                const dx = linePts.x2 - linePts.x1, dy = linePts.y2 - linePts.y1;
+                const n1x = -dy, n1y = dx, n2x = dy, n2y = -dx;
+                const mx = (linePts.x1+linePts.x2)/2, my = (linePts.y1+linePts.y2)/2;
+                const vx = x - mx, vy = y - my;
+                if (vx*n1x + vy*n1y > 0) {
+                    const len = Math.hypot(n1x, n1y);
+                    linePts.nx = n1x/len; linePts.ny = n1y/len;
+                } else {
+                    const len = Math.hypot(n2x, n2y);
+                    linePts.nx = n2x/len; linePts.ny = n2y/len;
+                }
+                lineState = 3;
+                setInstr("<span style='color:var(--safe)'>✓ All done!</span> Click <b>Save Layout</b> to apply.");
+            }
+            redrawCanvas();
+        }
+    }
+
+    function onCanvasDblClick(e) {
+        e.preventDefault();
+        if (currentPhase === 'polygon' && polyPoints.length >= 3 && !polyClosed) closePolygon();
+    }
+
+    function onCanvasMove(e) {
+        const {x, y} = coords(e);
+        // Polygon preview line
+        if (currentPhase === 'polygon' && !polyClosed && polyPoints.length > 0) {
+            redrawCanvas();
+            const last = polyPoints[polyPoints.length - 1];
+            ctx.beginPath(); ctx.moveTo(last.x, last.y); ctx.lineTo(x, y);
+            ctx.strokeStyle = 'rgba(0,200,255,0.5)'; ctx.lineWidth = 2;
+            ctx.setLineDash([5,5]); ctx.stroke(); ctx.setLineDash([]);
+            // Snap indicator near first point
+            if (polyPoints.length >= 3 && Math.hypot(x - polyPoints[0].x, y - polyPoints[0].y) < 12) {
+                ctx.beginPath(); ctx.arc(polyPoints[0].x, polyPoints[0].y, 10, 0, 2*Math.PI);
+                ctx.strokeStyle = '#00ff88'; ctx.lineWidth = 2; ctx.stroke();
+            }
+        }
+        // Line preview
+        if (currentPhase === 'line' && lineState === 1) {
+            redrawCanvas();
+            ctx.beginPath(); ctx.moveTo(linePts.x1, linePts.y1); ctx.lineTo(x, y);
+            ctx.strokeStyle = 'rgba(255,204,0,0.5)'; ctx.lineWidth = 2;
+            ctx.setLineDash([5,5]); ctx.stroke(); ctx.setLineDash([]);
+        }
+    }
+
+    // ── Polygon helpers ──
+    function closePolygon() {
+        if (polyPoints.length < 3) return;
+        polyClosed = true;
+        updateCloseBtn();
+        // Auto-switch to line drawing phase
+        currentPhase = 'line';
+        lineState = 0;
+        setInstr('Polygon complete! Now click to set crossing line START point.');
+        setActiveTab('line');
+        redrawCanvas();
+    }
+
+    function undoLastPoint() {
+        if (currentPhase === 'polygon') {
+            if (polyClosed) { polyClosed = false; updateCloseBtn(); redrawCanvas(); return; }
+            if (polyPoints.length > 0) polyPoints.pop();
+            updateCloseBtn();
+        } else if (currentPhase === 'line') {
+            if (lineState > 0) lineState--;
+            const msgs = ['Step 1: Click to set crossing line START point.',
+                          'Step 2: Click to set crossing line END point.',
+                          'Step 3: Click INSIDE the zone to set entry direction.'];
+            setInstr(msgs[lineState] || '');
+        }
+        redrawCanvas();
+    }
+
+    function clearCanvas() {
+        polyPoints = []; polyClosed = false;
+        lineState = 0;
+        linePts = {x1:0,y1:0,x2:0,y2:0,nx:0,ny:0};
+        switchDrawPhase('polygon');
+    }
+
+    // ── Canvas rendering ──
+    function redrawCanvas() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // Draw polygon
+        if (polyPoints.length > 0) {
+            // Fill if closed
+            if (polyClosed) {
+                ctx.beginPath();
+                ctx.moveTo(polyPoints[0].x, polyPoints[0].y);
+                for (let i = 1; i < polyPoints.length; i++) ctx.lineTo(polyPoints[i].x, polyPoints[i].y);
+                ctx.closePath();
+                ctx.fillStyle = 'rgba(0,200,255,0.15)';
+                ctx.fill();
+            }
+            // Outline
+            ctx.beginPath();
+            ctx.moveTo(polyPoints[0].x, polyPoints[0].y);
+            for (let i = 1; i < polyPoints.length; i++) ctx.lineTo(polyPoints[i].x, polyPoints[i].y);
+            if (polyClosed) ctx.closePath();
+            ctx.strokeStyle = '#00c8ff'; ctx.lineWidth = 2; ctx.stroke();
+            // Vertices
+            polyPoints.forEach((p, i) => {
+                ctx.beginPath(); ctx.arc(p.x, p.y, 4, 0, 2*Math.PI);
+                ctx.fillStyle = i === 0 ? '#00ff88' : '#00c8ff'; ctx.fill();
+            });
+        }
+
+        // Draw crossing line
+        if (lineState >= 1) {
+            ctx.beginPath(); ctx.arc(linePts.x1, linePts.y1, 5, 0, 2*Math.PI);
+            ctx.fillStyle = '#ffcc00'; ctx.fill();
+        }
+        if (lineState >= 2) {
+            ctx.beginPath(); ctx.moveTo(linePts.x1, linePts.y1); ctx.lineTo(linePts.x2, linePts.y2);
+            ctx.strokeStyle = '#ffcc00'; ctx.lineWidth = 3; ctx.stroke();
+            ctx.beginPath(); ctx.arc(linePts.x2, linePts.y2, 5, 0, 2*Math.PI);
+            ctx.fillStyle = '#ffcc00'; ctx.fill();
+        }
+        if (lineState >= 3) {
+            const mx = (linePts.x1+linePts.x2)/2, my = (linePts.y1+linePts.y2)/2;
+            ctx.beginPath(); ctx.moveTo(mx, my);
+            ctx.lineTo(mx + linePts.nx*40, my + linePts.ny*40);
+            ctx.strokeStyle = '#00ff00'; ctx.lineWidth = 3; ctx.stroke();
+            ctx.beginPath(); ctx.arc(mx + linePts.nx*40, my + linePts.ny*40, 4, 0, 2*Math.PI);
+            ctx.fillStyle = '#00ff00'; ctx.fill();
+            // Label
+            ctx.font = '11px sans-serif'; ctx.fillStyle = '#00ff00';
+            ctx.fillText('ENTRY ►', mx + linePts.nx*45, my + linePts.ny*45);
+        }
+    }
+
+    // ── Save ──
+    function saveDrawing() {
+        if (lineState < 3) {
+            alert('Please complete the crossing line (Phase 2) before saving.');
+            return;
+        }
+
+        // Scale canvas coords → frame coords for storage
+        const fLine1 = canvasToFrame(linePts.x1, linePts.y1);
+        const fLine2 = canvasToFrame(linePts.x2, linePts.y2);
+        const fPoly  = polyClosed ? scalePointsToFrame(polyPoints) : [];
+
+        const data = {
+            line_x1: fLine1.x, line_y1: fLine1.y,
+            line_x2: fLine2.x, line_y2: fLine2.y,
+            normal_x: linePts.nx, normal_y: linePts.ny,
+            polygon_points: JSON.stringify(fPoly)
+        };
+
+        fetch(`/api/zones/${currentDrawZoneId}/update`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(data)
+        }).then(r => r.json()).then(result => {
+            if (result.status === 'ok') {
+                showToast('Zone layout saved!');
+                closeDrawModal();
+                location.reload();  // Refresh to update data-polygon attrs
+            } else {
+                alert('Error saving layout.');
+            }
+        });
+    }
+</script>
+{% endblock %}

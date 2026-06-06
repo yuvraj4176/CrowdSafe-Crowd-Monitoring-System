@@ -1,0 +1,200 @@
+{% extends "base.html" %}
+{% block title %}CrowdSafe — Staff Management{% endblock %}
+
+{% block content %}
+<div style="display:grid; grid-template-columns:1fr 1fr; gap:20px;">
+
+    <!-- Staff Roster -->
+    <div>
+        <div class="card-header" style="margin-bottom:16px;">
+            <span class="card-title">👮 Security Staff Roster</span>
+            <button class="btn btn-primary btn-sm" onclick="openAddStaffModal()">+ Add Staff</button>
+        </div>
+
+        <div class="card">
+            <table class="data-table" id="staff-table">
+                <thead>
+                    <tr>
+                        <th>Name</th>
+                        <th>Role</th>
+                        <th>Assigned Zone</th>
+                        <th>Status</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody id="staff-body">
+                    {% for member in roster %}
+                    <tr id="staff-row-{{ member.id }}" data-staff-id="{{ member.id }}">
+                        <td style="font-weight:500;">{{ member.name }}</td>
+                        <td>{{ member.role }}</td>
+                        <td>
+                            <select class="form-select" style="width:auto;padding:4px 8px;font-size:0.8rem;"
+                                    onchange="assignZone('{{ member.id }}', this.value)">
+                                <option value="" {{ 'selected' if not member.assigned_zone }}>Unassigned</option>
+                                {% for zone in zones %}
+                                <option value="{{ zone.id }}" {{ 'selected' if member.assigned_zone == zone.id }}>
+                                    {{ zone.name }}
+                                </option>
+                                {% endfor %}
+                            </select>
+                        </td>
+                        <td>
+                            <label class="toggle">
+                                <input type="checkbox" {{ 'checked' if member.on_duty }}
+                                       onchange="toggleDuty('{{ member.id }}', this.checked)">
+                                <span class="toggle-slider"></span>
+                            </label>
+                        </td>
+                        <td>
+                            <button class="btn btn-danger btn-sm" onclick="removeStaff('{{ member.id }}')">✕</button>
+                        </td>
+                    </tr>
+                    {% endfor %}
+
+                    {% if not roster %}
+                    <tr>
+                        <td colspan="5" class="empty-state" style="padding:30px;">
+                            No staff members added yet
+                        </td>
+                    </tr>
+                    {% endif %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Zone Coverage -->
+    <div>
+        <div class="card-header" style="margin-bottom:16px;">
+            <span class="card-title">🏢 Zone Coverage</span>
+        </div>
+
+        <div style="display:flex; flex-direction:column; gap:12px;" id="zone-coverage">
+            {% for item in coverage %}
+            <div class="coverage-card">
+                <div class="coverage-status {{ 'coverage-covered' if item.covered else 'coverage-uncovered' }}"></div>
+                <div style="flex:1;">
+                    <div style="font-weight:600; font-size:0.9rem;">{{ item.zone_name }}</div>
+                    <div style="font-size:0.78rem; color:var(--text-muted);">
+                        {% if item.staff_names %}
+                            {{ item.staff_names | join(', ') }}
+                        {% else %}
+                            <span style="color:var(--warning);">⚠ No staff assigned</span>
+                        {% endif %}
+                    </div>
+                </div>
+                <div style="text-align:right;">
+                    <span class="mono" style="font-size:0.85rem; font-weight:600;">{{ item.staff_count }}</span>
+                    <span style="font-size:0.72rem; color:var(--text-muted);"> staff</span>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+
+<!-- Add Staff Modal -->
+<div id="add-staff-modal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.6);
+     z-index:200; align-items:center; justify-content:center; backdrop-filter:blur(4px);">
+    <div class="card" style="width:420px; max-width:90vw;">
+        <h3 style="margin-bottom:20px;">Add Staff Member</h3>
+        <div class="form-group">
+            <label class="form-label">Name</label>
+            <input type="text" class="form-input" id="new-staff-name" placeholder="Enter name">
+        </div>
+        <div class="form-group">
+            <label class="form-label">Role</label>
+            <select class="form-select" id="new-staff-role">
+                <option value="Guard">Guard</option>
+                <option value="Supervisor">Supervisor</option>
+                <option value="Manager">Manager</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label class="form-label">Email</label>
+            <input type="email" class="form-input" id="new-staff-email" placeholder="email@example.com">
+        </div>
+        <div class="form-group">
+            <label class="form-label">Phone</label>
+            <input type="tel" class="form-input" id="new-staff-phone" placeholder="+91 ...">
+        </div>
+        <div class="form-group">
+            <label class="form-label">Assigned Zone</label>
+            <select class="form-select" id="new-staff-zone">
+                <option value="">Unassigned</option>
+                {% for zone in zones %}
+                <option value="{{ zone.id }}">{{ zone.name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div style="display:flex; gap:12px; justify-content:flex-end;">
+            <button class="btn" onclick="closeAddStaffModal()">Cancel</button>
+            <button class="btn btn-primary" onclick="addStaff()">Add Staff</button>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    function openAddStaffModal() {
+        document.getElementById('add-staff-modal').style.display = 'flex';
+    }
+
+    function closeAddStaffModal() {
+        document.getElementById('add-staff-modal').style.display = 'none';
+    }
+
+    function addStaff() {
+        const data = {
+            name: document.getElementById('new-staff-name').value,
+            role: document.getElementById('new-staff-role').value,
+            email: document.getElementById('new-staff-email').value,
+            phone: document.getElementById('new-staff-phone').value,
+            assigned_zone: document.getElementById('new-staff-zone').value || null
+        };
+
+        if (!data.name) { alert('Please enter a name'); return; }
+
+        fetch('/api/staff', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(data)
+        })
+        .then(r => r.json())
+        .then(result => {
+            if (result.status === 'ok') {
+                closeAddStaffModal();
+                location.reload();
+            }
+        });
+    }
+
+    function assignZone(staffId, zoneId) {
+        fetch(`/api/staff/${staffId}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ assigned_zone: zoneId || null })
+        });
+    }
+
+    function toggleDuty(staffId, onDuty) {
+        fetch(`/api/staff/${staffId}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ on_duty: onDuty ? 1 : 0 })
+        });
+    }
+
+    function removeStaff(staffId) {
+        if (!confirm('Remove this staff member?')) return;
+        fetch(`/api/staff/${staffId}`, { method: 'DELETE' })
+            .then(r => r.json())
+            .then(result => {
+                if (result.status === 'ok') {
+                    document.getElementById('staff-row-' + staffId).remove();
+                }
+            });
+    }
+</script>
+{% endblock %}

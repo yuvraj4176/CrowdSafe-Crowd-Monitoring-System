@@ -1,0 +1,131 @@
+{% extends "base.html" %}
+{% block title %}CrowdSafe — Alert Center{% endblock %}
+
+{% block content %}
+<div style="display:grid; grid-template-columns:1fr 1fr; gap:20px;">
+
+    <!-- Active Alerts -->
+    <div>
+        <div class="card-header" style="margin-bottom:16px;">
+            <span class="card-title">🔔 Active Alerts ({{ unacked_count }})</span>
+        </div>
+
+        <div id="active-alerts">
+            {% for alert in active_alerts %}
+            <div class="alert-card {{ alert.level|lower }}-alert" id="alert-{{ alert.id }}">
+                <div class="alert-card-header">
+                    <div>
+                        <span class="alert-level-badge badge-{{ alert.level|lower }}">
+                            {{ '⚠' if alert.level == 'WARNING' else '🚨' }} {{ alert.level }}
+                        </span>
+                        <span style="font-weight:600; margin-left:8px;">{{ alert.zone_name }}</span>
+                    </div>
+                </div>
+                <div class="alert-details">
+                    <span class="alert-detail-label">Occupancy:</span>
+                    <span class="alert-detail-value">{{ alert.occupancy }}/{{ alert.capacity }}</span>
+                    <span class="alert-detail-label">Triggered:</span>
+                    <span class="alert-detail-value">{{ alert.created_at }}</span>
+                </div>
+                <button class="btn-ack btn-ack-{{ 'warning' if alert.level == 'WARNING' else 'critical' }}"
+                        onclick="acknowledgeAlert({{ alert.id }})">
+                    ✓ ACKNOWLEDGE
+                </button>
+            </div>
+            {% endfor %}
+
+            {% if not active_alerts %}
+            <div class="empty-state">
+                <div class="empty-state-icon">✅</div>
+                <p>No active alerts</p>
+                <span style="font-size:0.8rem; color:var(--text-muted);">All zones operating normally</span>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Alert History -->
+    <div>
+        <div class="card-header" style="margin-bottom:16px;">
+            <span class="card-title">📜 Alert History</span>
+        </div>
+
+        <div class="card">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Time</th>
+                        <th>Zone</th>
+                        <th>Level</th>
+                        <th>Occupancy</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody id="alert-history-body">
+                    {% for alert in alert_history %}
+                    <tr>
+                        <td class="mono" style="font-size:0.78rem;">{{ alert.created_at }}</td>
+                        <td>{{ alert.zone_name }}</td>
+                        <td>
+                            <span class="alert-level-badge badge-{{ alert.level|lower }}" style="font-size:0.65rem;">
+                                {{ alert.level }}
+                            </span>
+                        </td>
+                        <td class="mono">{{ alert.occupancy }}/{{ alert.capacity }}</td>
+                        <td>
+                            {% if alert.acknowledged %}
+                                <span style="color:var(--safe);">✅ Acknowledged</span>
+                            {% else %}
+                                <span style="color:var(--warning);">⏳ Pending</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+
+                    {% if not alert_history %}
+                    <tr>
+                        <td colspan="5" class="empty-state" style="padding:30px;">
+                            No alert history
+                        </td>
+                    </tr>
+                    {% endif %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    function acknowledgeAlert(alertId) {
+        fetch(`/api/alerts/${alertId}/ack`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ staff_name: 'Dashboard User' })
+        })
+        .then(r => r.json())
+        .then(data => {
+            if (data.status === 'ok') {
+                const card = document.getElementById('alert-' + alertId);
+                if (card) {
+                    card.style.opacity = '0.5';
+                    card.querySelector('.btn-ack').textContent = '✓ Acknowledged';
+                    card.querySelector('.btn-ack').disabled = true;
+                }
+            }
+        });
+    }
+
+    function handleSSEEvent(data) {
+        if (data.type === 'alert') {
+            // Reload page to show new alerts
+            location.reload();
+        }
+        if (data.type === 'alert_ack') {
+            const card = document.getElementById('alert-' + data.alert_id);
+            if (card) card.remove();
+        }
+    }
+</script>
+{% endblock %}

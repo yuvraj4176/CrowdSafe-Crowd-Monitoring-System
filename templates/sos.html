@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>CrowdSafe — Emergency SOS</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/themes.css') }}">
+    <style>
+        * { margin:0; padding:0; box-sizing:border-box; }
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+        .sos-header {
+            background: linear-gradient(135deg, #b71c1c, #d32f2f);
+            padding: 20px 24px;
+            text-align: center;
+            position: relative;
+        }
+        .sos-header h1 {
+            font-size: 1.3rem;
+            font-weight: 700;
+            color: white;
+            letter-spacing: 0.05em;
+        }
+        .sos-header p {
+            font-size: 0.8rem;
+            color: rgba(255,255,255,0.8);
+            margin-top: 4px;
+        }
+        .sos-shield {
+            font-size: 2rem;
+            display: block;
+            margin-bottom: 8px;
+        }
+        .sos-main {
+            flex: 1;
+            padding: 20px;
+            max-width: 480px;
+            margin: 0 auto;
+            width: 100%;
+        }
+        .sos-section {
+            margin-bottom: 20px;
+        }
+        .sos-label {
+            font-size: 0.8rem;
+            font-weight: 600;
+            color: var(--text-secondary);
+            margin-bottom: 8px;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+        }
+        .sos-type-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+        .sos-type-btn {
+            padding: 16px 12px;
+            border-radius: 12px;
+            border: 2px solid var(--border);
+            background: var(--bg-card);
+            color: var(--text-primary);
+            font-size: 0.85rem;
+            font-weight: 600;
+            cursor: pointer;
+            text-align: center;
+            transition: all 0.2s;
+        }
+        .sos-type-btn .sos-type-icon {
+            font-size: 1.5rem;
+            display: block;
+            margin-bottom: 6px;
+        }
+        .sos-type-btn:hover, .sos-type-btn.selected {
+            border-color: #ff1744;
+            background: rgba(255,23,68,0.1);
+            color: #ff5252;
+        }
+        .sos-severity-row {
+            display: flex;
+            gap: 8px;
+        }
+        .sos-sev-btn {
+            flex: 1;
+            padding: 10px;
+            border-radius: 8px;
+            border: 2px solid var(--border);
+            background: var(--bg-card);
+            color: var(--text-primary);
+            font-size: 0.75rem;
+            font-weight: 700;
+            cursor: pointer;
+            text-align: center;
+            text-transform: uppercase;
+            transition: all 0.2s;
+        }
+        .sos-sev-btn:hover, .sos-sev-btn.selected { border-color: currentColor; }
+        .sos-sev-btn[data-sev="low"] { color: var(--safe); }
+        .sos-sev-btn[data-sev="low"].selected { background: var(--safe-dim); }
+        .sos-sev-btn[data-sev="medium"] { color: var(--warning); }
+        .sos-sev-btn[data-sev="medium"].selected { background: var(--warning-dim); }
+        .sos-sev-btn[data-sev="high"] { color: #ff6d00; }
+        .sos-sev-btn[data-sev="high"].selected { background: rgba(255,109,0,0.15); }
+        .sos-sev-btn[data-sev="critical"] { color: var(--danger); }
+        .sos-sev-btn[data-sev="critical"].selected { background: var(--danger-dim); }
+        .sos-textarea {
+            width: 100%;
+            padding: 14px;
+            border-radius: 10px;
+            border: 1px solid var(--border);
+            background: var(--bg-input);
+            color: var(--text-primary);
+            font-size: 0.9rem;
+            font-family: inherit;
+            resize: vertical;
+            min-height: 80px;
+        }
+        .sos-textarea:focus { outline:none; border-color: #ff1744; }
+        .sos-input {
+            width: 100%;
+            padding: 12px 14px;
+            border-radius: 10px;
+            border: 1px solid var(--border);
+            background: var(--bg-input);
+            color: var(--text-primary);
+            font-size: 0.9rem;
+            font-family: inherit;
+        }
+        .sos-input:focus { outline:none; border-color: #ff1744; }
+        .sos-submit-btn {
+            width: 100%;
+            padding: 16px;
+            border: none;
+            border-radius: 12px;
+            background: linear-gradient(135deg, #d32f2f, #b71c1c);
+            color: white;
+            font-size: 1.1rem;
+            font-weight: 700;
+            cursor: pointer;
+            letter-spacing: 0.05em;
+            transition: all 0.2s;
+            box-shadow: 0 4px 20px rgba(255,23,68,0.3);
+        }
+        .sos-submit-btn:hover { transform: translateY(-2px); box-shadow: 0 6px 30px rgba(255,23,68,0.4); }
+        .sos-submit-btn:active { transform: translateY(0); }
+        .sos-submit-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+        }
+        /* Success state */
+        .sos-success {
+            display: none;
+            text-align: center;
+            padding: 40px 20px;
+        }
+        .sos-success.show { display: block; }
+        .sos-success-icon { font-size: 4rem; margin-bottom: 16px; }
+        .sos-success h2 { font-size: 1.4rem; margin-bottom: 8px; color: var(--safe); }
+        .sos-success p { font-size: 0.9rem; color: var(--text-secondary); line-height: 1.5; }
+        .sos-another-btn {
+            margin-top: 24px;
+            padding: 12px 32px;
+            border-radius: 10px;
+            border: 1px solid var(--border);
+            background: var(--bg-card);
+            color: var(--text-primary);
+            font-size: 0.9rem;
+            cursor: pointer;
+        }
+        .sos-footer {
+            text-align: center;
+            padding: 16px;
+            font-size: 0.7rem;
+            color: var(--text-muted);
+        }
+    </style>
+</head>
+<body>
+    <div class="sos-header">
+        <span class="sos-shield">🛡</span>
+        <h1>EMERGENCY SOS</h1>
+        <p>CrowdSafe Rapid Crisis Response</p>
+    </div>
+
+    <div class="sos-main" id="sos-form">
+        <!-- Emergency Type -->
+        <div class="sos-section">
+            <div class="sos-label">What's happening?</div>
+            <div class="sos-type-grid">
+                <button class="sos-type-btn" data-type="medical" onclick="selectType(this)">
+                    <span class="sos-type-icon">🏥</span>Medical Emergency
+                </button>
+                <button class="sos-type-btn" data-type="fire" onclick="selectType(this)">
+                    <span class="sos-type-icon">🔥</span>Fire / Smoke
+                </button>
+                <button class="sos-type-btn" data-type="security" onclick="selectType(this)">
+                    <span class="sos-type-icon">🚨</span>Security Threat
+                </button>
+                <button class="sos-type-btn" data-type="stampede" onclick="selectType(this)">
+                    <span class="sos-type-icon">🏃</span>Crowd Crush
+                </button>
+                <button class="sos-type-btn" data-type="suspicious" onclick="selectType(this)">
+                    <span class="sos-type-icon">👁</span>Suspicious Activity
+                </button>
+                <button class="sos-type-btn" data-type="other" onclick="selectType(this)">
+                    <span class="sos-type-icon">⚠</span>Other
+                </button>
+            </div>
+        </div>
+
+        <!-- Severity -->
+        <div class="sos-section">
+            <div class="sos-label">How urgent?</div>
+            <div class="sos-severity-row">
+                <button class="sos-sev-btn" data-sev="low" onclick="selectSeverity(this)">Low</button>
+                <button class="sos-sev-btn selected" data-sev="medium" onclick="selectSeverity(this)">Medium</button>
+                <button class="sos-sev-btn" data-sev="high" onclick="selectSeverity(this)">High</button>
+                <button class="sos-sev-btn" data-sev="critical" onclick="selectSeverity(this)">Critical</button>
+            </div>
+        </div>
+
+        <!-- Description -->
+        <div class="sos-section">
+            <div class="sos-label">What do you see? (optional)</div>
+            <textarea class="sos-textarea" id="sos-desc" placeholder="Describe what's happening..."></textarea>
+        </div>
+
+        <!-- Location -->
+        <div class="sos-section">
+            <div class="sos-label">Your location (optional)</div>
+            <input class="sos-input" id="sos-location" placeholder="e.g. Main Lobby, Floor 2, Near Exit B">
+        </div>
+
+        <!-- Submit -->
+        <div class="sos-section">
+            <button class="sos-submit-btn" id="sos-submit" onclick="submitSOS()">
+                🆘 SEND SOS ALERT
+            </button>
+        </div>
+    </div>
+
+    <!-- Success Screen -->
+    <div class="sos-success" id="sos-success">
+        <div class="sos-success-icon">✅</div>
+        <h2>SOS Received</h2>
+        <p>Your emergency report has been sent to the security command center. Help is being dispatched. Stay calm and stay where you are if safe to do so.</p>
+        <button class="sos-another-btn" onclick="resetForm()">Submit Another Report</button>
+    </div>
+
+    <div class="sos-footer">
+        CrowdSafe v3.0 — Rapid Crisis Response Platform<br>
+        Your report is anonymous. No personal data is collected.
+    </div>
+
+<script>
+    let selectedType = '';
+    let selectedSeverity = 'medium';
+
+    function selectType(btn) {
+        document.querySelectorAll('.sos-type-btn').forEach(b => b.classList.remove('selected'));
+        btn.classList.add('selected');
+        selectedType = btn.dataset.type;
+    }
+
+    function selectSeverity(btn) {
+        document.querySelectorAll('.sos-sev-btn').forEach(b => b.classList.remove('selected'));
+        btn.classList.add('selected');
+        selectedSeverity = btn.dataset.sev;
+    }
+
+    function submitSOS() {
+        if (!selectedType) {
+            alert('Please select an emergency type');
+            return;
+        }
+
+        const btn = document.getElementById('sos-submit');
+        btn.disabled = true;
+        btn.textContent = 'Sending...';
+
+        fetch('/api/sos', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+                emergency_type: selectedType,
+                severity: selectedSeverity,
+                description: document.getElementById('sos-desc').value,
+                location: document.getElementById('sos-location').value
+            })
+        })
+        .then(r => r.json())
+        .then(data => {
+            document.getElementById('sos-form').style.display = 'none';
+            document.getElementById('sos-success').classList.add('show');
+        })
+        .catch(() => {
+            btn.disabled = false;
+            btn.textContent = '🆘 SEND SOS ALERT';
+            alert('Failed to send. Please try again.');
+        });
+    }
+
+    function resetForm() {
+        document.getElementById('sos-form').style.display = 'block';
+        document.getElementById('sos-success').classList.remove('show');
+        document.getElementById('sos-submit').disabled = false;
+        document.getElementById('sos-submit').textContent = '🆘 SEND SOS ALERT';
+        document.getElementById('sos-desc').value = '';
+        document.getElementById('sos-location').value = '';
+        selectedType = '';
+        selectedSeverity = 'medium';
+        document.querySelectorAll('.sos-type-btn').forEach(b => b.classList.remove('selected'));
+        document.querySelectorAll('.sos-sev-btn').forEach(b => b.classList.remove('selected'));
+        document.querySelector('.sos-sev-btn[data-sev="medium"]').classList.add('selected');
+    }
+</script>
+</body>
+</html>

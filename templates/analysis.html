@@ -1,0 +1,213 @@
+{% extends "base.html" %}
+{% block title %}CrowdSafe — Video Analysis{% endblock %}
+{% block head %}<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>{% endblock %}
+
+{% block content %}
+<div style="max-width:1000px;margin:0 auto;">
+    <!-- Start Analysis -->
+    <div class="settings-section">
+        <div class="settings-title">🔬 Crowd Analysis — Video File</div>
+        <p style="color:var(--text-muted);font-size:0.85rem;margin-bottom:16px;">
+            Process a video file for offline crowd analytics. No alerts will fire — results are stored for review.
+        </p>
+        <div style="display:flex;gap:12px;align-items:end;">
+            <div class="form-group" style="flex:1;margin-bottom:0;">
+                <label class="form-label">Video File Path</label>
+                <input type="text" class="form-input" id="analysis-path" placeholder="C:\path\to\crowd_video.mp4">
+            </div>
+            <button class="btn btn-primary" onclick="startAnalysis()" id="btn-start" style="height:42px;">
+                ▶ Start Analysis
+            </button>
+        </div>
+
+        <!-- Progress -->
+        <div id="analysis-progress" style="display:none;margin-top:20px;">
+            <div style="display:flex;justify-content:space-between;margin-bottom:8px;">
+                <span style="font-size:0.85rem;font-weight:600;">Processing...</span>
+                <span class="mono" id="progress-text" style="font-size:0.8rem;">0%</span>
+            </div>
+            <div class="progress-bar" style="height:10px;">
+                <div class="progress-fill safe" id="progress-fill" style="width:0%;transition:width 0.3s;"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Results -->
+    <div id="analysis-results" style="display:none;">
+        <div class="stats-grid" style="margin-bottom:20px;">
+            <div class="stat-card"><div class="stat-value" id="res-visitors">0</div><div class="stat-label">Total Visitors</div></div>
+            <div class="stat-card"><div class="stat-value" id="res-peak">0</div><div class="stat-label">Peak Count</div></div>
+            <div class="stat-card"><div class="stat-value" id="res-avg">0</div><div class="stat-label">Avg Count</div></div>
+            <div class="stat-card"><div class="stat-value" id="res-fps" style="color:var(--safe);">0</div><div class="stat-label">Process FPS</div></div>
+        </div>
+
+        <div class="charts-grid">
+            <div class="card">
+                <div class="card-header"><span class="card-title">👥 Demographics</span></div>
+                <div class="chart-container"><canvas id="demo-chart"></canvas></div>
+            </div>
+            <div class="card">
+                <div class="card-header"><span class="card-title">⏱ Dwell Time Distribution</span></div>
+                <div class="chart-container"><canvas id="dwell-chart"></canvas></div>
+            </div>
+        </div>
+
+        <div class="card" style="margin-top:20px;">
+            <div class="card-header"><span class="card-title">📊 Analysis Summary</span></div>
+            <pre id="res-json" style="color:var(--text-secondary);font-size:0.8rem;max-height:300px;overflow:auto;"></pre>
+        </div>
+    </div>
+
+    <!-- Past Runs -->
+    <div class="settings-section" style="margin-top:24px;">
+        <div class="settings-title">📜 Analysis History</div>
+        <table class="data-table">
+            <thead><tr><th>Run ID</th><th>Video</th><th>Status</th><th>Started</th></tr></thead>
+            <tbody>
+                {% for run in runs %}
+                <tr>
+                    <td class="mono" style="font-size:0.78rem;">{{ run.id }}</td>
+                    <td style="max-width:300px;overflow:hidden;text-overflow:ellipsis;">{{ run.video_filename }}</td>
+                    <td><span class="alert-level-badge badge-{{ 'warning' if run.status=='running' else 'normal' }}" style="font-size:0.65rem;">{{ run.status }}</span></td>
+                    <td class="mono" style="font-size:0.78rem;">{{ run.started_at }}</td>
+                </tr>
+                {% endfor %}
+                {% if not runs %}
+                <tr><td colspan="4" class="empty-state" style="padding:20px;">No analysis runs yet</td></tr>
+                {% endif %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    let pollInterval = null;
+
+    function startAnalysis() {
+        const path = document.getElementById('analysis-path').value.trim();
+        const input = document.getElementById('analysis-path');
+
+        // Inline validation — highlight input if empty
+        if (!path) {
+            input.style.borderColor = 'var(--danger)';
+            input.style.boxShadow = '0 0 0 3px var(--danger-dim)';
+            input.placeholder = '⚠ Please enter a video file path';
+            setTimeout(() => {
+                input.style.borderColor = '';
+                input.style.boxShadow = '';
+                input.placeholder = 'C:\\path\\to\\crowd_video.mp4';
+            }, 3000);
+            return;
+        }
+
+        document.getElementById('btn-start').disabled = true;
+        document.getElementById('btn-start').textContent = '⏳ Starting...';
+        document.getElementById('analysis-progress').style.display = 'block';
+        document.getElementById('progress-text').textContent = 'Initializing...';
+        document.getElementById('progress-fill').style.width = '10%';
+        document.getElementById('progress-fill').className = 'progress-fill safe';
+        document.getElementById('analysis-results').style.display = 'none';
+
+        fetch('/api/analysis/start', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({video_path: path})
+        }).then(r => r.json()).then(data => {
+            if (data.error) {
+                // Show error in progress bar
+                document.getElementById('progress-text').textContent = '❌ ' + data.error;
+                document.getElementById('progress-fill').style.width = '100%';
+                document.getElementById('progress-fill').className = 'progress-fill danger';
+                document.getElementById('btn-start').disabled = false;
+                document.getElementById('btn-start').textContent = '▶ Start Analysis';
+                setTimeout(() => {
+                    document.getElementById('analysis-progress').style.display = 'none';
+                    document.getElementById('progress-fill').className = 'progress-fill safe';
+                    document.getElementById('progress-fill').style.width = '0%';
+                }, 5000);
+                return;
+            }
+            document.getElementById('btn-start').textContent = '⏳ Processing...';
+            if (data.warning) {
+                document.getElementById('progress-text').textContent = '⚠ ' + data.warning;
+            } else {
+                document.getElementById('progress-text').textContent = 'Processing frames...';
+            }
+            pollInterval = setInterval(pollProgress, 1000);
+        }).catch(err => {
+            document.getElementById('progress-text').textContent = '❌ Network error';
+            document.getElementById('progress-fill').className = 'progress-fill danger';
+            document.getElementById('progress-fill').style.width = '100%';
+            document.getElementById('btn-start').disabled = false;
+            document.getElementById('btn-start').textContent = '▶ Start Analysis';
+        });
+    }
+
+    function pollProgress() {
+        fetch('/api/analysis/progress').then(r => r.json()).then(p => {
+            document.getElementById('progress-fill').style.width = p.pct + '%';
+            document.getElementById('progress-text').textContent = `${p.pct}% (${p.frame}/${p.total})`;
+
+            if (p.status === 'completed') {
+                clearInterval(pollInterval);
+                document.getElementById('btn-start').disabled = false;
+                document.getElementById('btn-start').textContent = '▶ Start Analysis';
+                loadResults();
+            }
+        });
+    }
+
+    function loadResults() {
+        fetch('/api/analysis/results').then(r => r.json()).then(r => {
+            if (!r) return;
+            document.getElementById('analysis-results').style.display = 'block';
+            document.getElementById('res-visitors').textContent = r.total_entries;
+            document.getElementById('res-peak').textContent = r.peak_person_count;
+            document.getElementById('res-avg').textContent = r.avg_person_count;
+            document.getElementById('res-fps').textContent = r.fps_processed;
+            document.getElementById('res-json').textContent = JSON.stringify(r, null, 2);
+
+            // Demographics pie chart
+            if (r.demographics) {
+                const d = r.demographics;
+                new Chart(document.getElementById('demo-chart'), {
+                    type: 'doughnut',
+                    data: {
+                        labels: ['Children', 'Adults', 'Elderly'],
+                        datasets: [{data: [d.child, d.adult, d.elderly],
+                            backgroundColor: ['#00e5ff','#00e676','#ffab00']}]
+                    },
+                    options: {responsive:true,maintainAspectRatio:false}
+                });
+            }
+
+            // Dwell histogram
+            if (r.dwell_stats && r.dwell_stats.histogram) {
+                new Chart(document.getElementById('dwell-chart'), {
+                    type: 'bar',
+                    data: {
+                        labels: r.dwell_stats.histogram.map(h => h.range),
+                        datasets: [{label:'People',data:r.dwell_stats.histogram.map(h=>h.count),
+                            backgroundColor:'#00e5ff80',borderColor:'#00e5ff',borderWidth:1,borderRadius:4}]
+                    },
+                    options: {responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}}}
+                });
+            }
+        });
+    }
+
+    function handleSSEEvent(data) {
+        if (data.type === 'analysis_progress') {
+            document.getElementById('progress-fill').style.width = data.pct + '%';
+            document.getElementById('progress-text').textContent = `${data.pct}% (${data.frame}/${data.total})`;
+        }
+        if (data.type === 'analysis_complete') {
+            clearInterval(pollInterval);
+            document.getElementById('btn-start').disabled = false;
+            loadResults();
+        }
+    }
+</script>
+{% endblock %}

@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}CrowdSafe — Evacuation{% endblock %}
+
+{% block content %}
+<div style="max-width:900px;margin:0 auto;">
+    <!-- Evacuation Control -->
+    <div class="card" id="evac-control" style="text-align:center;padding:40px;margin-bottom:24px;border:2px solid {{ 'var(--danger)' if evac_status.active else 'var(--border)' }};">
+        <div style="font-size:3rem;margin-bottom:12px;">{{ '🚨' if evac_status.active else '🚪' }}</div>
+        <h2 style="margin-bottom:8px;font-size:1.5rem;">
+            {{ 'EVACUATION MODE ACTIVE' if evac_status.active else 'Evacuation Management' }}
+        </h2>
+        <p style="color:var(--text-muted);margin-bottom:24px;font-size:0.9rem;">
+            {{ 'Direct all personnel to the nearest exits immediately.' if evac_status.active else 'Activate evacuation mode to begin coordinated evacuation.' }}
+        </p>
+        {% if evac_status.active %}
+        <button class="btn btn-primary" onclick="deactivateEvac()" style="padding:14px 40px;font-size:1rem;background:var(--safe);border:none;">
+            ✅ DEACTIVATE Evacuation
+        </button>
+        <div style="margin-top:12px;font-size:0.8rem;color:var(--text-muted);">
+            Active for {{ evac_status.duration|int }}s — Activated by {{ evac_status.activated_by or 'System' }}
+        </div>
+        {% else %}
+        <button class="btn" onclick="activateEvac()" style="padding:14px 40px;font-size:1rem;background:var(--danger);color:white;border:none;">
+            🚨 ACTIVATE Evacuation Mode
+        </button>
+        {% endif %}
+    </div>
+
+    <!-- Exit Routes -->
+    <div class="card-header" style="margin-bottom:16px;">
+        <span class="card-title">🚪 Exit Routes (Sorted by Availability)</span>
+    </div>
+
+    <div id="routes-container">
+        {% if evac_status.routes %}
+            {% for route in evac_status.routes %}
+            <div class="card" style="margin-bottom:12px;border-left:4px solid {{ 'var(--safe)' if route.density_pct < 30 else 'var(--warning)' if route.density_pct < 70 else 'var(--danger)' }};">
+                <div style="display:flex;justify-content:space-between;align-items:center;">
+                    <div>
+                        <div style="font-weight:600;font-size:1rem;">{{ route.zone_name }}</div>
+                        <div style="font-size:0.8rem;color:var(--text-muted);margin-top:4px;">{{ route.recommended_action }}</div>
+                    </div>
+                    <div style="text-align:right;">
+                        <div class="mono" style="font-size:1.2rem;font-weight:600;">{{ route.current_occupancy }}<span style="font-size:0.8rem;color:var(--text-muted);">/{{ route.capacity }}</span></div>
+                        <div style="font-size:0.75rem;color:var(--text-muted);">Est. clear: {{ route.estimated_clear_time_display }}</div>
+                    </div>
+                </div>
+                <div class="progress-bar" style="margin-top:10px;">
+                    <div class="progress-fill {{ 'safe' if route.density_pct < 30 else 'warning' if route.density_pct < 70 else 'danger' }}" style="width:{{ route.density_pct }}%"></div>
+                </div>
+            </div>
+            {% endfor %}
+        {% else %}
+            <div class="empty-state"><p>Activate evacuation to see optimized exit routes</p></div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    function activateEvac() {
+        if (!confirm('⚠️ ACTIVATE EVACUATION MODE?\n\nThis will alert all staff and begin evacuation procedures.')) return;
+        fetch('/api/evacuation/activate', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({})})
+            .then(r => r.json()).then(() => location.reload());
+    }
+
+    function deactivateEvac() {
+        if (!confirm('Deactivate evacuation mode and return to normal operations?')) return;
+        fetch('/api/evacuation/deactivate', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({})})
+            .then(r => r.json()).then(() => location.reload());
+    }
+
+    function handleSSEEvent(data) {
+        if (data.type === 'evacuation') location.reload();
+    }
+</script>
+{% endblock %}
